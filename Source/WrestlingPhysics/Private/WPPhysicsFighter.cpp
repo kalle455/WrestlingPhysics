@@ -536,6 +536,28 @@ void AWPPhysicsFighter::Tick(float Dt)
             DrawDebugLine(GetWorld(), LeftSupport, RightSupport, FColor::Blue, false, -1, 0, 2.f);
         if (bLeftGrounded || bRightGrounded)
             DrawDebugLine(GetWorld(), COM, SupportPoint(COM), FColor::Yellow, false, -1, 0, 1.f);
+        if (bDrawCaptureDebug && (bLeftGrounded || bRightGrounded))
+        {
+            // Debug only: mass-weighted velocity and the height above raycast support.
+            // Neither raycasts nor the projected capture point prove a loaded foot.
+            FVector Momentum = FVector::ZeroVector;
+            double Mass = 0.0;
+            for (const auto& Body : Bodies)
+            {
+                const double M = Body->GetMass();
+                Momentum += Body->GetPhysicsLinearVelocity() * M;
+                Mass += M;
+            }
+            const FVector Support = SupportPoint(COM);
+            const double Horizon = WPStanceControl::CaptureHorizonSeconds((COM.Z - Support.Z) * 0.01);
+            if (Mass > 0.0 && Horizon > 0.0)
+            {
+                FVector Capture = COM + Momentum / Mass * Horizon;
+                Capture.Z = Support.Z + 2.0;
+                DrawDebugSphere(GetWorld(), Capture, 4.f, 12, FColor::Magenta, false, -1);
+                DrawDebugLine(GetWorld(), Capture, SupportPoint(Capture), FColor::Magenta, false, -1, 0, 1.f);
+            }
+        }
         for (int32 I=1; I<Count; ++I)
         {
             const auto& S=Specs[I];
