@@ -162,7 +162,7 @@ func build_case(mode: int):
         j.node_b=j.get_path_to(child)
         anchors.append([parent,child,parent.to_local(anchor),child.to_local(anchor)])
     cases.append({"mode":mode,"origin":origin,"bodies":bodies,"rests":rests,"anchors":anchors,
-        "max_gap":0.0,"min_chest_up":1.0,"final_chest_up":1.0,"finite":true,"min_pelvis":100.0,"final_pelvis":0.0,"displacement":0.0,"max_displacement":0.0,"swing":"","swing_start":Vector3.ZERO,"swing_target":Vector3.ZERO,"swing_tick":0,"cooldown":0,"step_starts":0,"step_landings":0,"step_aborts":0,"max_capture_error":0.0,"shift_until":0,"lost_contact":0,"step_events":[],"last_landed":"","ik_goal_valid":false,"ik_goal":Vector3.ZERO,"ik_samples":0,"ik_error_sum":0.0,"ik_max_lateral_error":0.0,"ik_max_lateral_residual":0.0,"landing_ticks":0,"landing_attempts":0,"landing_damped_ticks":0,"stance_ik_ticks":0,"transfer_share_sum":0.0,"transfer_samples":0,"transfer_diagnostics":{"samples":0,"contact_ok":0,"weight_ok":0,"share_ok":0,"capture_ok":0,"all_ok":0,"max_ready_streak":0,"min_capture_distance_m":10.0,"max_capture_distance_m":0.0},"transfer_trace":[],"filtered_stance_n":0.0,"filtered_total_n":0.0,"max_stance_share":0.0,"load_releases":0,"contact_stats":{"samples":0,"height_only":0,"contact_only":0,"both":0,"neither":0,"loaded_samples":0,"contact_saturated":0,"total_load_n":0.0,"peak_load_n":0.0,"no_support_ticks":0,"upright_ticks":0}})
+        "max_gap":0.0,"min_chest_up":1.0,"final_chest_up":1.0,"finite":true,"min_pelvis":100.0,"final_pelvis":0.0,"displacement":0.0,"max_displacement":0.0,"swing":"","swing_start":Vector3.ZERO,"swing_target":Vector3.ZERO,"swing_tick":0,"cooldown":0,"step_starts":0,"step_landings":0,"step_aborts":0,"max_capture_error":0.0,"shift_until":0,"lost_contact":0,"step_events":[],"last_landed":"","ik_goal_valid":false,"ik_goal":Vector3.ZERO,"ik_samples":0,"ik_error_sum":0.0,"ik_max_lateral_error":0.0,"ik_max_lateral_residual":0.0,"landing_ticks":0,"landing_attempts":0,"landing_damped_ticks":0,"stance_ik_ticks":0,"transfer_share_sum":0.0,"transfer_samples":0,"transfer_diagnostics":{"samples":0,"contact_ok":0,"weight_ok":0,"share_ok":0,"capture_ok":0,"all_ok":0,"max_ready_streak":0,"min_capture_distance_m":10.0,"max_capture_distance_m":0.0},"transfer_trace":[],"landing_trace":[],"landing_diagnostics":{"samples":0,"contact_ok":0,"position_ok":0,"velocity_ok":0,"all_ok":0,"max_ready_streak":0,"max_horizontal_error_m":0.0},"retarget_ticks":0,"max_retarget_delta_m":0.0,"swing_assist_ticks":0,"airborne_ticks":0,"airborne_landings":0,"lift_ticks":0,"max_lift_force_n":0.0,"landing_motion":[],"filtered_stance_n":0.0,"filtered_total_n":0.0,"max_stance_share":0.0,"load_releases":0,"contact_stats":{"samples":0,"height_only":0,"contact_only":0,"both":0,"neither":0,"loaded_samples":0,"contact_saturated":0,"total_load_n":0.0,"peak_load_n":0.0,"no_support_ticks":0,"upright_ticks":0}})
 
 func error_rotation(wanted: Quaternion, actual: Quaternion) -> Vector3:
     var q: Quaternion=(wanted*actual.inverse()).normalized()
@@ -232,12 +232,20 @@ func foot_patch_distance(point: Vector3, foot: RigidBody3D) -> float:
     var nearest:=Geometry3D.get_closest_point_to_segment(point,center-axis,center+axis) if axis.length_squared()>0.000001 else center
     return maxf(0.0,point.distance_to(nearest)-0.07)
 
+# Bounded adaptive foot-center target in fixed world heading (flat test floor).
+func adaptive_foot_target(pelvis: Vector3, stance: Vector3, capture: Vector3, side: String, moving: bool) -> Vector3:
+    var wish:=flat(pelvis)+Vector3(clampf(capture.x-pelvis.x+0.07,0.06,0.18) if moving else clampf(capture.x-pelvis.x,-0.12,0.12),0,0)
+    wish.z=stance.z+(-0.20 if side=="LFoot" else 0.20)
+    wish=flat(pelvis)+(wish-flat(pelvis)).limit_length(0.30)
+    wish.y=0.075
+    return wish
+
 func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
     var b: Dictionary=c.bodies
     var pelvis: RigidBody3D=b.Pelvis
-    var shift_profile:=controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"]
-    var load_profile:=controller_profile in ["stepping_load","stepping_ik_load","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"]
-    var ik_profile:=controller_profile in ["stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"]
+    var shift_profile:=controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]
+    var load_profile:=controller_profile in ["stepping_load","stepping_ik_load","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]
+    var ik_profile:=controller_profile in ["stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]
     var com:=Vector3.ZERO
     var com_v:=Vector3.ZERO
     var mass:=0.0
@@ -270,7 +278,7 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
             if total>=0.5*mass*9.81:
                 c.max_stance_share=maxf(c.max_stance_share,stance.vertical_load_n/maxf(total,0.001))
             var ready:=stance.ready_sample and free_foot.ready_sample and stance.floor_contacts>0 and total>=0.5*mass*9.81 and stance.vertical_load_n>=transfer_ratio*total
-            if controller_profile in ["stepping_stance","stepping_capture","stepping_capture_filtered"]:
+            if controller_profile in ["stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]:
                 if total>=0.5*mass*9.81:
                     c.transfer_share_sum+=stance.vertical_load_n/maxf(total,0.001)
                     c.transfer_samples+=1
@@ -280,9 +288,9 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
                 var weight_ok:=total>=0.5*mass*9.81
                 var share_ok:=total>0.0 and stance.vertical_load_n>=transfer_ratio*total
                 # Capture margin outside projected capsule; conservative 8 cm.
-                var capture_ok:=patch_distance<0.08 if controller_profile in ["stepping_capture","stepping_capture_filtered"] else distance<0.20
+                var capture_ok:=patch_distance<0.08 if controller_profile in ["stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"] else distance<0.20
                 ready=ready and capture_ok
-                if controller_profile=="stepping_capture_filtered":
+                if controller_profile in ["stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]:
                     # Low-pass only force samples. Stale/absent raw contact never earns a release.
                     if not contact_ok:
                         c.filtered_stance_n=0.0
@@ -307,13 +315,26 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
             c.transfer_diagnostics.max_ready_streak=maxi(c.transfer_diagnostics.max_ready_streak,c.transfer_ticks)
             if c.transfer_ticks>=6:
                 c.swing_start=swing.position
-                if controller_profile in ["stepping_capture","stepping_capture_filtered"]:
+                if controller_profile in ["stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]:
                     var wish: Vector3=flat(pelvis.position)+(flat(pelvis.position)+Vector3(0.18 if moving else 0.0,0,0)-flat(pelvis.position)).limit_length(0.24)
                     wish.z=stance.position.z+(-0.20 if c.swing=="LFoot" else 0.20)
                     wish.y=0.075
                     if flat(wish-pelvis.position).length()<0.35:
                         c.swing_target=wish
+                if controller_profile in ["stepping_adaptive","stepping_adaptive_assist"]:
+                    var revised:=adaptive_foot_target(pelvis.position,stance.position,capture,c.swing,moving)
+                    if (revised.z-stance.position.z)*(-1.0 if c.swing=="LFoot" else 1.0)>=0.10:
+                        c.swing_target=revised
+                if controller_profile in ["stepping_microstep","stepping_microstep_assist","stepping_lift_probe"] and moving and c.last_landed!="":
+                    # Small subsequent step relative to the measured swing foot, not stale pelvis motion.
+                    var wish: Vector3=swing.position+Vector3(0.09,0,0)
+                    wish.z=stance.position.z+(-0.20 if c.swing=="LFoot" else 0.20)
+                    wish=swing.position+flat(wish-swing.position).limit_length(0.14)
+                    wish.y=0.075
+                    if (wish.z-stance.position.z)*(-1.0 if c.swing=="LFoot" else 1.0)>=0.10:
+                        c.swing_target=wish
                 c.swing_tick=tick
+                c.airborne_ticks=0
                 c.shift_until=tick
                 c.load_releases+=1
                 c.step_events.append([tick,c.swing,"load_ready"])
@@ -343,16 +364,34 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
                 c.cooldown=tick+18
             return
         c.lost_contact=0
-        if t>=1.0 and controller_profile in ["stepping_stance","stepping_capture","stepping_capture_filtered"]:
+        if swing is ContactFoot and swing.ready_sample and swing.floor_contacts==0:
+            c.airborne_ticks+=1
+        if t>=1.0 and controller_profile in ["stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]:
             if c.landing_ticks==0: c.landing_attempts+=1
             c.landing_ticks+=1
-            var confirmed:=landing_grounded(swing) and flat(swing.position).distance_to(flat(c.swing_target))<0.13 and absf(swing.linear_velocity.y)<0.35
+            var contact_ok:=landing_grounded(swing)
+            var horizontal_error:=flat(swing.position).distance_to(flat(c.swing_target))
+            var position_ok:=horizontal_error<0.13
+            var velocity_ok:=absf(swing.linear_velocity.y)<0.35
+            var confirmed:=contact_ok and position_ok and velocity_ok
             c.landing_contact_ticks=c.get("landing_contact_ticks",0)+1 if confirmed else 0
+            var d: Dictionary=c.landing_diagnostics
+            d.samples+=1
+            d.contact_ok+=int(contact_ok)
+            d.position_ok+=int(position_ok)
+            d.velocity_ok+=int(velocity_ok)
+            d.all_ok+=int(confirmed)
+            d.max_ready_streak=maxi(d.max_ready_streak,c.landing_contact_ticks)
+            d.max_horizontal_error_m=maxf(d.max_horizontal_error_m,horizontal_error)
+            c.landing_trace.append([tick,c.swing,contact_ok,horizontal_error,absf(swing.linear_velocity.y),confirmed,swing.position.y])
             if c.landing_contact_ticks>=4:
                 c.step_landings+=1
+                var travel:=flat(swing.position-c.swing_start).length()
+                c.landing_motion.append([tick,c.swing,c.airborne_ticks,travel])
+                if c.airborne_ticks>=2 and travel>=0.05: c.airborne_landings+=1
                 c.last_landed=c.swing
                 c.step_events.append([tick,c.swing,"landed"])
-            elif c.landing_ticks>=24:
+            elif c.landing_ticks>=(36 if controller_profile in ["stepping_adaptive","stepping_adaptive_assist"] else 24):
                 c.step_aborts+=1
                 c.step_events.append([tick,c.swing,"landing_timeout"])
             else:
@@ -360,7 +399,7 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
                 c.ik_goal_valid=true
                 return
             c.swing=""
-            c.cooldown=tick+12
+            c.cooldown=tick+(24 if controller_profile in ["stepping_adaptive","stepping_adaptive_assist"] and confirmed else 12)
             return
         if t>=1.0:
             if landing_grounded(swing) and flat(swing.position).distance_to(flat(c.swing_target))<0.13:
@@ -373,9 +412,17 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
             c.swing=""
             c.cooldown=tick+12
             return
+        if controller_profile in ["stepping_adaptive","stepping_adaptive_assist"] and t<0.65:
+            var stance: RigidBody3D=b.RFoot if c.swing=="LFoot" else b.LFoot
+            var revised:=adaptive_foot_target(pelvis.position,stance.position,capture,c.swing,moving)
+            var correction: Vector3=flat(revised-c.swing_target).limit_length(0.003)
+            if (c.swing_target.z+correction.z-stance.position.z)*(-1.0 if c.swing=="LFoot" else 1.0)>=0.10:
+                c.swing_target+=correction
+                c.retarget_ticks+=1
+                c.max_retarget_delta_m=maxf(c.max_retarget_delta_m,correction.length())
         var smooth_t:=t*t*(3.0-2.0*t)
         var goal: Vector3=c.swing_start.lerp(c.swing_target,smooth_t)
-        goal.y+=0.12*sin(PI*t)
+        goal.y+=(0.08 if controller_profile in ["stepping_adaptive","stepping_adaptive_assist"] else 0.12)*sin(PI*t)
         if ik_profile:
             c.ik_goal=goal
             c.ik_goal_valid=true
@@ -413,7 +460,7 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
     c.filtered_total_n=0.0
     c.landing_ticks=0
     c.landing_contact_ticks=0
-    c.shift_until=tick+(108 if controller_profile in ["stepping_capture","stepping_capture_filtered"] else 72) if load_profile else (tick+22 if shift_profile else tick)
+    c.shift_until=tick+(108 if controller_profile in ["stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"] else 72) if load_profile else (tick+22 if shift_profile else tick)
     c.lost_contact=0
     c.step_starts+=1
     c.step_events.append([tick,side,"started"])
@@ -435,7 +482,7 @@ func motors(c: Dictionary):
     var bodies: Dictionary=c.bodies
     var rests: Dictionary=c.rests
     var moving: bool=c.mode==2 and tick>=120
-    var wave: float=sin(tick/120.0*7.0) if moving and controller_profile not in ["stepping","stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"] else 0.0
+    var wave: float=sin(tick/120.0*7.0) if moving and controller_profile not in ["stepping","stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"] else 0.0
     var target: Dictionary=rests.duplicate()
     for key in ["LThigh","RThigh","LShin","RShin"]:
         var sign_value: float=1.0 if key.begins_with("L") else -1.0
@@ -445,7 +492,7 @@ func motors(c: Dictionary):
     var g_l:=grounded(bodies.LFoot)
     var g_r:=grounded(bodies.RFoot)
     c.ik_goal_valid=false
-    if controller_profile in ["stepping","stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"]:
+    if controller_profile in ["stepping","stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]:
         plan_step(c,moving,g_l,g_r)
     if controller_profile=="ik_gait" and moving and (g_l or g_r):
         var alpha:=gait_speed/1.8 if moving else 0.0
@@ -466,7 +513,7 @@ func motors(c: Dictionary):
         var hip:=pelvis_body.position+frame*Vector3(0,-0.02,-0.12 if side=="L" else 0.12)
         var ankle_goal: Vector3=c.ik_goal+Vector3(-0.07,0.06,0)
         var delta:=frame.inverse()*(ankle_goal-hip)
-        var spatial:=controller_profile in ["stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"]
+        var spatial:=controller_profile in ["stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]
         var roll:=clampf(atan2(delta.z,-delta.y),-deg_to_rad(25.0),deg_to_rad(25.0)) if spatial else 0.0
         var down: float=-delta.y*cos(roll)+delta.z*sin(roll)
         var ik:=solve_leg_ik(delta.x,down,0.39,0.38)
@@ -479,8 +526,23 @@ func motors(c: Dictionary):
         target[side+"Foot"]=frame.get_rotation_quaternion().inverse()*rests[side+"Foot"]
         c.ik_samples+=1
         c.ik_error_sum+=bodies[c.swing].position.distance_to(c.ik_goal)
+        if controller_profile=="stepping_adaptive_assist" or (controller_profile=="stepping_microstep_assist" and c.last_landed!=""):
+            var swing_body: RigidBody3D=bodies[c.swing]
+            var assist: Vector3=((c.ik_goal-swing_body.position)*350.0-(swing_body.linear_velocity-pelvis_body.linear_velocity)*12.0).limit_length(90.0)
+            swing_body.apply_central_force(assist)
+            pelvis_body.apply_central_force(-assist)
+            c.swing_assist_ticks+=1
+        if controller_profile=="stepping_lift_probe" and tick-c.swing_tick<int(0.65*STEP_DURATION*120.0):
+            var stance: ContactFoot=bodies.RFoot if c.swing=="LFoot" else bodies.LFoot
+            var swing_body: RigidBody3D=bodies[c.swing]
+            if stance.ready_sample and stance.floor_contacts>0 and stance.vertical_load_n>=load_threshold_n:
+                var lift:=clampf((c.ik_goal.y-swing_body.position.y)*1800.0-(swing_body.linear_velocity.y-pelvis_body.linear_velocity.y)*45.0,0.0,180.0)
+                swing_body.apply_central_force(Vector3(0,lift,0))
+                pelvis_body.apply_central_force(Vector3(0,-lift,0))
+                c.lift_ticks+=int(lift>0)
+                c.max_lift_force_n=maxf(c.max_lift_force_n,lift)
         c.ik_max_lateral_error=maxf(c.ik_max_lateral_error,absf(delta.z))
-    if controller_profile in ["stepping_stance","stepping_capture","stepping_capture_filtered"] and c.swing!="" and c.swing_tick>0 and bodies.Pelvis.position.y>0.55:
+    if controller_profile in ["stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"] and c.swing!="" and c.swing_tick>0 and bodies.Pelvis.position.y>0.55:
         var pelvis_body: RigidBody3D=bodies.Pelvis
         var frame: Basis=pelvis_body.basis*Basis(rests.Pelvis).inverse()
         for side in ["L","R"]:
@@ -517,7 +579,7 @@ func motors(c: Dictionary):
         var kp:=18.0*motor_multiplier
         var kd:=sqrt(motor_multiplier)
         var limit:=18.0*motor_multiplier
-        if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"]:
+        if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]:
             if row.id in ["SpineLower","SpineMid","Chest"]:
                 kp=45.0*motor_multiplier; kd=9.0; limit=45.0*motor_multiplier
             elif row.id in ["LThigh","RThigh","LShin","RShin","LFoot","RFoot"]:
@@ -536,7 +598,7 @@ func motors(c: Dictionary):
         pa.apply_torque(-tor)
     var pelvis: RigidBody3D=bodies.Pelvis
     if not (g_l or g_r) or pelvis.position.y<0.48: return
-    if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"]:
+    if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]:
         # Explicit external upright assistance, active only on contact.
         var chest: RigidBody3D=bodies.Chest
         pelvis.apply_torque((70.0*error_rotation(rests.Pelvis,pelvis.basis.get_rotation_quaternion())-10.0*pelvis.angular_velocity).limit_length(65.0))
@@ -552,26 +614,26 @@ func motors(c: Dictionary):
     var support: Vector3=bodies.LFoot.position if g_l else bodies.RFoot.position
     if g_l and g_r:
         support=Geometry3D.get_closest_point_to_segment(Vector3(com.x,support.y,com.z),bodies.LFoot.position,bodies.RFoot.position)
-    if controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"] and c.swing!="":
+    if controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"] and c.swing!="":
         support=bodies.RFoot.position if c.swing=="LFoot" else bodies.LFoot.position
     var offset:=support-com
     offset.y=0
     var velocity:=pelvis.linear_velocity
     velocity.y=0
     var desired:=Vector3(gait_speed,0,0) if moving else Vector3.ZERO
-    if controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"]:
+    if controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"]:
         desired*=clampf((tick-120)/90.0,0.0,1.0) if moving else 0.0
         if c.swing!="" and tick<c.shift_until:
             desired=Vector3.ZERO
     var force: Vector3=(desired-velocity)*650.0+offset.limit_length(.35)*(650.0 if moving else 1800.0)
-    if controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered"] and c.swing!="":
+    if controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load","stepping_spatial","stepping_spatial_load","stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"] and c.swing!="":
         force=(desired-velocity)*400.0+offset.limit_length(0.35)*1700.0
     if controller_profile=="anchored" and not moving:
         var anchor_error: Vector3=c.origin-pelvis.position
         anchor_error.y=0.0
         # Experimental world-space station keeping; external assistance, not foot traction.
         force += anchor_error.limit_length(0.35)*anchor_gain
-    if controller_profile in ["stepping_stance","stepping_capture","stepping_capture_filtered"] and c.swing!="" and c.swing_tick>0:
+    if controller_profile in ["stepping_stance","stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"] and c.swing!="" and c.swing_tick>0:
         # Explicit external balance assist remains, now damped using whole-body COM velocity.
         var com_velocity:=Vector3.ZERO
         for row in layout:
@@ -579,7 +641,7 @@ func motors(c: Dictionary):
         com_velocity/=mass
         com_velocity.y=0.0
         force=offset.limit_length(0.25)*1400.0+(desired*0.55-com_velocity)*650.0
-    if controller_profile in ["stepping_capture","stepping_capture_filtered"] and c.swing!="" and c.swing_tick==0:
+    if controller_profile in ["stepping_capture","stepping_capture_filtered","stepping_adaptive","stepping_adaptive_assist","stepping_microstep","stepping_microstep_assist","stepping_lift_probe"] and c.swing!="" and c.swing_tick==0:
         var com_velocity:=Vector3.ZERO
         for row in layout:
             com_velocity+=bodies[row.id].linear_velocity*float(row.mass)
@@ -632,7 +694,7 @@ func step():
     if tick>=steps:
         var summary: Array=[]
         for c in cases:
-            summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement,"max_displacement_m":c.max_displacement,"step_starts":c.step_starts,"step_landings":c.step_landings,"step_aborts":c.step_aborts,"max_capture_error_m":c.max_capture_error,"step_events":c.step_events,"ik_samples":c.ik_samples,"ik_mean_tracking_error_m":c.ik_error_sum/maxi(c.ik_samples,1),"ik_max_lateral_error_m":c.ik_max_lateral_error,"ik_max_lateral_residual_m":c.ik_max_lateral_residual,"max_stance_share":c.max_stance_share,"load_releases":c.load_releases,"stance_ik_ticks":c.stance_ik_ticks,"landing_attempts":c.landing_attempts,"landing_damped_ticks":c.landing_damped_ticks,"mean_transfer_share":c.transfer_share_sum/maxi(c.transfer_samples,1),"transfer_diagnostics":c.transfer_diagnostics,"transfer_trace":c.transfer_trace,"contact_stats":c.contact_stats})
+            summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement,"max_displacement_m":c.max_displacement,"step_starts":c.step_starts,"step_landings":c.step_landings,"step_aborts":c.step_aborts,"max_capture_error_m":c.max_capture_error,"step_events":c.step_events,"ik_samples":c.ik_samples,"ik_mean_tracking_error_m":c.ik_error_sum/maxi(c.ik_samples,1),"ik_max_lateral_error_m":c.ik_max_lateral_error,"ik_max_lateral_residual_m":c.ik_max_lateral_residual,"max_stance_share":c.max_stance_share,"load_releases":c.load_releases,"stance_ik_ticks":c.stance_ik_ticks,"landing_attempts":c.landing_attempts,"landing_damped_ticks":c.landing_damped_ticks,"mean_transfer_share":c.transfer_share_sum/maxi(c.transfer_samples,1),"transfer_diagnostics":c.transfer_diagnostics,"transfer_trace":c.transfer_trace,"landing_diagnostics":c.landing_diagnostics,"landing_trace":c.landing_trace,"retarget_ticks":c.retarget_ticks,"max_retarget_delta_m":c.max_retarget_delta_m,"swing_assist_ticks":c.swing_assist_ticks,"airborne_landings":c.airborne_landings,"lift_ticks":c.lift_ticks,"max_lift_force_n":c.max_lift_force_n,"landing_motion":c.landing_motion,"contact_stats":c.contact_stats})
         var out:=FileAccess.open("res://probe_result.json",FileAccess.WRITE)
         out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"seconds":steps/120.0,"motor_multiplier":motor_multiplier,"controller_profile":controller_profile,"anchor_gain":anchor_gain,"disturbance_ns":disturbance,"gait_speed_m_s":gait_speed,"step_trigger_m":step_trigger,"contact_mode":contact_mode,"load_threshold_n":load_threshold_n,"transfer_ratio":transfer_ratio,"summary":summary,"frames":frames,"contact_frames":contact_frames,"ik_frames":ik_frames}))
         out.close()
