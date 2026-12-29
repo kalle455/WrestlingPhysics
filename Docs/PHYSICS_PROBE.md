@@ -195,3 +195,32 @@ g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -I Source/Wr
 120.801 Dämpfungssamples plus Grenzfälle bestanden; Kraftgrenzen, Dissipation relativer Bewegungsenergie und Freigabegrenzen geprüft. Die C++-Transferfunktion ist eine vorbereitete reine Berechnung, noch ohne UE-Messadapter. Die Godot-Version bildet ihre Freigabebedingungen separat ab.
 
 Nächster Fokus: Ursache der blockierten Lastfreigabe isolieren (Fangpunkt und Standfußausrichtung separat aufzeichnen), kontrollierte Doppelstützphase und verlässliche Landungen vor fortlaufendem Gehen. 
+
+## Update 15 – Fangpunktdiagnose, geglättete Lastfreigabe und erste bestätigte Landung
+
+Das bestehende Profil `stepping_stance` bleibt unverändert in seiner Regelung. Neu sind pro Transfer-Sample die Kontakt-, Last-, Anteil- und Fangpunktbedingungen (sowie a posteriori die längste gültige Serie). Die Diagnoseausgabe enthält `transfer_diagnostics` und `transfer_trace` mit Tick, Swing-Seite, Roh-Standbeinlast, Roh-Gesamtlast, Mittelpunktabstand, Abstand zur projizierten Kapsel, Kontakt-/Last-/Anteil-/Fangpunktstatus und geglätteten Kräften. Der projizierte Fuß ist nur eine geometrische Annäherung (Kapselachse 8 cm Halbsegment, 7 cm Radius), kein tatsächliches Stützpolygon und kein Druckmittelpunkt.
+
+Neue optionale Profile:
+- `stepping_capture`: Fangpunkt maximal 8 cm außerhalb der projizierten Fußkapsel, 108 statt 72 Ticks Transfer-Timeout, COM-Geschwindigkeitsdämpfung während der Doppelstützphase und Neubestimmung eines begrenzten Schwungfußziels bei Freigabe.
+- `stepping_capture_filtered`: zusätzlich geglättete gemessene Stand-/Gesamtlast (EMA alpha 0,2 pro Tick bei 120 Hz, Reset bei neuer Transferphase bzw. fehlendem Kontakt). Rohkontakt und min. 25 N Roh-Standbeinlast bleiben für jeden Freigabetick verpflichtend (bei Standard-Lastschwelle). Sechs plausible aufeinanderfolgende Ticks weiterhin erforderlich. Landung unverändert streng wie Update 14.
+
+Godot 4.8, 120 Hz, Motorfaktor 1,5, step trigger 0,08 m, settled, Lastgrenze 25 N. Standfall 8 s mit Brustimpuls 40 Ns nach 2 s. Gangfall ab 1 s. Die Gehgeschwindigkeit ist ein Sollwert, keine behauptete tatsächlich erreichte Geschwindigkeit.
+
+| Profil / Sollwert / Lastanteil | Stand: min. Becken | Stand: Landungen/Starts | Gang: min. Becken | Gang: Landungen/Starts |
+|---|---:|---:|---:|---:|
+| stance / 0,6 / 60 % | 0,829 m | 0/1 | 0,099 m | 0/2 |
+| capture / 0,6 / 60 % | 0,849 m | 0/1 | 0,099 m | 0/1 |
+| capture_filtered / 0,6 / 60 % | 0,836 m | 1/1 | 0,099 m | 0/1 |
+| capture_filtered / 0,6 / 55 % | 0,835 m | 1/1 | 0,099 m | 0/2 |
+| capture_filtered / 0,3 / 60 % | 0,836 m | 1/1 | 0,159 m | 0/2 |
+| capture_filtered / 0,3 / 55 % | 0,835 m | 1/1 | 0,151 m | 0/2 |
+| stance / 0,15 / 55 % | 0,829 m | 0/1 | 0,116 m | 0/2 |
+| capture_filtered / 0,15 / 55 % | 0,835 m | 1/1 | 0,657 m | 1/7 |
+
+Bei 0,6 m/s und 60 % war die längste gültige Rohserie beim alten Gehprofil drei Ticks (28/144 insgesamt, Fangpunkt 88/144, Kontakt 144/144, Gewicht 125/144, Anteil 83/144). Mit projizierter Fußkapsel und neuer Transferregelung war der Fangpunkt 108/108 gültig, aber die übrigen Bedingungen nur für maximal zwei Ticks gleichzeitig. Filterprofil ermöglicht eine bestätigte Ausgleichslandung (Tick 314 bei 60 %, Tick 303 bei 55 %); im sehr langsamen Gehfall erste bestätigte Landung bei Tick 277 (2,31 s), vier Freigaben, sieben Versuche. Kein Nachweis eines vollständigen alternierenden Schrittzyklus. Brustneigung 56,8°, max. Drift 0,580 m im 8-s-Gehfall bei 0,15 m/s/55 %.
+
+30-s-Test ohne Standimpuls: Filterprofil bei 0,6/60 % min. Becken im Stand 0,624 m, im Gang 0,099 m, keine Landung. Bei 0,15/55 % Stand 0,668 m, 73,0° Brustneigung, Drift 0,642 m; Gang 0,099 m, 1/10 Landungen, Sturz. Kein Gate A–C erreicht. Externe Balancehilfen aktiv. Neue Profile sind keine endgültige Bewegungssteuerung.
+
+Portabler C++-Test `Tools/LegIKTests/test_transfer_filter.cpp`: 63.630 Filter-Samples plus Grenzfälle (verlorener Kontakt, ungültige Werte, Last- und Fangpunktgrenzen, Dwell) mit C++17 und UBSan bestanden. `TransferFilter` ist für 120 Hz ausgelegt, nicht an Unreal-Tick gebunden. UE ergänzt ausschließlich optionalen Debug-Fangpunkt (`bDrawCaptureDebug=false`, Magenta-Markierung auf Basis massengewichteter Geschwindigkeit und Raycast-Höhe). Keine Änderung der UE-Motorkräfte. Keine gemessene Chaos-Last, keine Filterintegration, kein UE-Build/PIE. Lokal Debug-Koordinaten, Einheiten, Support-Höhe und tatsächliche Kontaktimpulse prüfen; erst danach Filter im festen Physiktakt anbinden.
+
+Nächster Fokus: zweiter (linker) Schritt, getrennte Landungsfehler (Bodenkontakt, Zielabstand, Vertikalgeschwindigkeit), adaptive Fußziele und reproduzierbare Schrittfolge ohne externe Kraftverstärkung.
