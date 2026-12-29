@@ -1,6 +1,7 @@
 // EXPERIMENTAL: runtime assembly and gains require local Chaos testing.
 #include "WPPhysicsFighter.h"
 #include "WPLegIK.h"
+#include "WPStanceControl.h"
 #include "WPPhysicsRigBridge.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -331,6 +332,51 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
         SolveLeg(LThigh, LShin, LFoot, GaitPhase);
         SolveLeg(RThigh, RShin, RFoot, GaitPhase + PI);
     }
+    if (bUseStanceFeedback && (bLeftGrounded != bRightGrounded) && !bFallen)
+    {
+        // Raycast contact is only a proximity proxy. Actual load gating is tested separately
+        // in the Godot diagnostic; do not infer normal force from this trace.
+        auto* PelvisBody = Bodies[Pelvis].Get();
+        const FQuat Frame = PelvisBody->GetComponentQuat() * Specs[Pelvis].Rotation.Quaternion().Inverse();
+        auto SupportLeg = [&](int32 Thigh, int32 Shin, int32 Foot, bool bContact)
+        {
+            auto* FootBody = Bodies[Foot].Get();
+            if (bContact)
+            {
+                const FVector Hip = PelvisBody->GetComponentLocation() + Frame.RotateVector(Specs[Thigh].Anchor - Specs[Pelvis].Center);
+                const FVector LocalAnkle = Specs[Foot].Rotation.Quaternion().UnrotateVector(Specs[Foot].Anchor - Specs[Foot].Center);
+                const FVector Ankle = FootBody->GetComponentTransform().TransformPosition(LocalAnkle);
+                const FVector Delta = Frame.UnrotateVector(Ankle - Hip);
+                const auto IK = WPLegIK::SolveSpatial(Delta.X, Delta.Y, -Delta.Z + 1.5,
+                    (Specs[Shin].Anchor - Specs[Thigh].Anchor).Size(),
+                    (Specs[Foot].Anchor - Specs[Shin].Anchor).Size());
+                if (IK.Valid)
+                {
+                    const FQuat Roll(FVector::ForwardVector, IK.Roll);
+                    Target[Thigh] = FQuat::Slerp(Target[Thigh], Frame * Roll * FQuat(FVector::RightVector, -IK.Thigh) * Specs[Thigh].Rotation.Quaternion(), 0.15);
+                    Target[Shin] = FQuat::Slerp(Target[Shin], Frame * Roll * FQuat(FVector::RightVector, -IK.Thigh + IK.Flex) * Specs[Shin].Rotation.Quaternion(), 0.15);
+                    Target[Foot] = FQuat::Slerp(Target[Foot], Facing * Specs[Foot].Rotation.Quaternion(), 0.15);
+                }
+            }
+            else
+            {
+                // Only near the other support's ground height; never add a net lift force.
+                const FVector Support = Foot == LFoot ? RightSupport : LeftSupport;
+                const double Height = FootBody->GetComponentLocation().Z - Support.Z;
+                if (Height >= 0.0 && Height < 25.0)
+                {
+                    const double Damping = WPStanceControl::LandingDampingN(
+                        FootBody->GetPhysicsLinearVelocity().Z * 0.01,
+                        PelvisBody->GetPhysicsLinearVelocity().Z * 0.01);
+                    const FVector PairForce(0, 0, Damping * 100.0); // N -> kg cm/s²
+                    FootBody->AddForce(PairForce);
+                    PelvisBody->AddForce(-PairForce);
+                }
+            }
+        };
+        SupportLeg(LThigh, LShin, LFoot, bLeftGrounded);
+        SupportLeg(RThigh, RShin, RFoot, bRightGrounded);
+    }
     // Internal joint motor: equal and opposite torques, not transform snapping.
     const float Scale = bFallen ? 0.15f : (bGrounded ? 1.f : 0.35f);
     for (int32 I=1; I<Count; ++I)
@@ -412,6 +458,23 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
     const FVector V = P->GetPhysicsLinearVelocity();
     FVector Force = (DesiredDir.GetClampedToMaxSize(1.f)*MaxSpeed-FVector(V.X,V.Y,0))*650.f
         + ClampMagnitude(Offset,35.f)*Centering;
+    if (bUseStanceFeedback && (bLeftGrounded != bRightGrounded))
+    {
+        // Mass-weighted horizontal velocity, damped against the current support estimate.
+        FVector COMVelocity = FVector::ZeroVector;
+        double TotalMass = 0.0;
+        for (const auto& Body : Bodies)
+        {
+            const double M = Body->GetMass();
+            COMVelocity += Body->GetPhysicsLinearVelocity() * M;
+            TotalMass += M;
+        }
+        if (TotalMass > 0.0) COMVelocity /= TotalMass;
+        COMVelocity.Z = 0.0;
+        const double SpeedScale = bLeftGrounded && bRightGrounded ? 1.0 : 0.55;
+        Force = ClampMagnitude(Offset, 25.f) * 1600.f
+            + (DesiredDir * MaxSpeed * SpeedScale - COMVelocity) * 650.f;
+    }
     P->AddForce(ClampMagnitude(Force, 65000.f));
 }
 void AWPPhysicsFighter::ClearAnimationJointTargets()
