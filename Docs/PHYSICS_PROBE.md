@@ -252,3 +252,35 @@ Kurzschritte: rechte, linke, rechte Landepose bei Tick 277, 625, 772, jeweils 0,
 30-s-Versuche ohne Standstoß: `microstep` sechs abwechselnde Landeposen / 13 Starts, null Abhebe-Landungen, Becken min. 0,099 m, Sturz; Stand min. 0,668 m. `lift_probe` keine Landepose im Gehfall, Becken min. 0,125 m, Stand min. 0,177 m. Keine Gates A–C erreicht. Keine neue UE-Laufzeitlogik. 
 
 C++-Vorbereitung `WPFootPlacement.h` (SI, engine-unabhängig) mit gespiegelter begrenzter Zielwahl, kurzem Folgeziel, maximaler Nachführungsrate, Kontakt-/Verschiebungsdiagnose und vier-Tick-Landegate. `test_foot_placement.cpp`: 20.402 gespiegelte Eingaben plus Grenzfälle mit C++17 und UBSan bestanden. Noch kein Chaos-Adapter; die GDScript-Profile bilden die Konzepte separat ab. Konkrete nächste Aufgabe: Fußhebung als isolierten Einbeinversuch messen (Ausgangslast, Kniebeuge- und Hüftachsen, tatsächliche Gelenkreaktion, Bodenfreiheit), ohne Zielabstands-Gate als erfolgreichen Gang zu interpretieren. UE-Build und PIE bleiben offen.
+
+## Update 17 – isolierte Kniekalibrierung und Laufangriffs-Vorbereitung
+
+Die bisherigen Godot-Kniegelenke waren symmetrisch auf ±50° begrenzt, obwohl der IK-Solver bis 85° Flexion anfordert. Neues reproduzierbares `leg_probe.gd` verwendet dieselben Beinsegmentmaße/Massen, aber eine **fixierte Beckenaufnahme**, ein Bein und einen ebenen Boden; drei unabhängige Fälle. Hip/Knee/Ankle-Torques begrenzt, keine Positionssprünge. Testdauer 8 s, 120 Hz, Zielplateaus 0/30/60/80/30/0°. Das ist keine Einbeinbalance oder Gehprüfung. Die drei Füße hatten in allen 30 aufgezeichneten 30-Hz-Samples der ersten und letzten Sekunde Bodenkontakt.
+
+```sh
+godot --headless --path Tools/PhysicsProbe --script leg_probe.gd --fixed-fps 120
+```
+
+| Godot-Scharnierparameter | Istwinkel bei 80° Ziel | Max. gemessene Kniebeuge | Max. geometrische Bodenfreiheit | Max. Constraint-Ankerabstand |
+|---|---:|---:|---:|---:|
+| -50° / +50° (alt) | 50,2° | 50,7° | 8,0 cm | 0,45 mm |
+| -85° / +5° (falsches Vorzeichen) | 5,1° | 5,3° | 8,7 cm | 0,29 mm |
+| -5° / +85° (kalibriert) | 75,8° | 75,9° | 14,6 cm | 0,06 mm |
+
+Kalibriertes Einzelbein am 80°-Plateau: 14,5 cm Bodenfreiheit, kein Rohkontakt; am Ende wieder Kontakt und 0,28° Flexion. Die Messung bestätigt das Vorzeichen ausschließlich für GodotPhysics3D. Die falsche Konvention bewegt trotzdem die Hüfte und kann daher eine Fußhebung ohne entsprechende Kniebeugung erzeugen.
+
+Ganzkörper: optionale Profile `stepping_anatomical` (Knie -5°/+85°), `stepping_anatomical_ankle` (zusätzlich direkte horizontale Schwungfußorientierung), `stepping_anatomical70` / `stepping_anatomical60` (Obergrenzen 70°/60°, Solverziel 65°/55°). Alle erben Kurzschrittregelung; bestehende Profile unverändert. Neu: signierte projizierte Kniebeugemessung, Anzahl/längste Serie kontaktfreier Ticks und maximal geschätzte Bodenfreiheit pro Landepose. 8 s, Motor 1,5, Geh-Soll 0,15 m/s, 55 % Standbeinanteil, settled, 25 N, Schwelle 0,08 m, Standstoß 40 Ns nach 2 s.
+
+| Profil | Gang: min. Becken | Gang: max. Brustneigung | Gang: Landeposen/Starts | Abhebe-/Verschiebungsindikator | Max. Knie (Schwung) |
+|---|---:|---:|---:|---:|---:|
+| microstep (Basis) | 0,657 m | 56,8° | 3/7 | 0 | 51,7° |
+| anatomical | 0,099 m | 88,7° | 2/5 | 1 | 85,4° |
+| anatomical_ankle | 0,100 m | 84,2° | 1/5 | 0 | 81,6° |
+| anatomical70 | 0,541 m | 56,6° | 1/6 | 0 | 70,5° |
+| anatomical60 | 0,631 m | 52,0° | 3/7 | 0 | 60,4° |
+
+Der Indikator bei anatomical ist **kein nachgewiesener Abhebe-Schritt**: linke Landepose Tick 687, 5,45 cm horizontal, zwei nicht aufeinanderfolgende Rohkontakt-Ausfälle, max. zusammenhängend ein Tick, max. geometrische Bodenfreiheit 0. Die stärkere Flexion führt zum Sturz; auch 0,10 m/s und 60 % Lastschwelle lösen das Problem nicht. 30-s-anatomical ohne Standstoß: Stand und Gang min. Becken 0,099 m; Gang 2/5 Landeposen, kein belastbarer Abhebe-Schritt. Keine Gates A–C erreicht. 60°-Variante ist ein begrenzter Vergleich, kein Standardwechsel.
+
+UE: optionales `bDrawKneeDebug=false` zeigt gemessene Flexion und seitlichen Anteil in Thigh-Restkoordinaten. `WPKneeCalibration.h` reine Rechnung, 34.441 gespiegelte Winkel-Samples und Grenzfälle C++17/UBSan bestanden. Chaos-Scharnierparameter werden **nicht** aus Godot übernommen; existing UE-Drehachsen, Parent-Offset, Vorzeichen und tatsächliche Grenzwinkel erst lokal mit Fixture abgleichen. UE-Kompilierung / PIE offen. 
+
+Laufangriffe: separater C++-Zustandsautomat `WPRunningMove.h` als Vorbereitung, Big Boot / Clothesline / Shoulder Block, Eintritt ab 2 m/s gemessener Vorwärtsgeschwindigkeit und frischem Standfußkontakt, Phasen Vorbereitung/Aktiv/Erholung, sofortige Freigabeunterbrechung bei fehlendem Kontakt, Sturz oder Limp. 792 Phasen-/Abbruchtests bestanden. Keine Motorziele, Hitboxen, Schadens-/Kollisionsimpulse oder Inputbindung in UE. Das Modell ist **kein spielbarer Move**. Siehe RUNNING_MOVES.md.
