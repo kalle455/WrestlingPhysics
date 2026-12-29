@@ -128,3 +128,25 @@ godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --a
 | IK, 1,8 m/s | 0,853 m | 27,6° | 0,098 m | 92,8° | 0,75 cm |
 
 Alle drei Gehversuche stürzten. Je ein Lauf; alle gemessenen Körperwerte endlich. Kein Stand-/Geh-Gate bestanden (Standdrift 29,3 cm in 8 s). Die IK bleibt in UE deaktiviert und ist kein bewiesener Stabilitätsgewinn. Nächster Schritt: IK-Ziele aus dem tatsächlichen kontakt-/lastabhängigen Schrittplan statt nur aus einer periodischen Fußbahn erzeugen; anschließend Haltung und Standbeinreaktionskräfte testen. Unreal-Laufzeittests bleiben offen.
+
+## Update 12 – Schrittplan und Lastfreigabe steuern IK-Motoren
+
+Neue opt-in Diagnoseprofile `stepping_ik` (22 Ticks Lastwechselzeit) und `stepping_ik_load` (gemessener Lastwechsel). Beide nutzen den Fangpunkt-/Fußplaner aus Update 08 und den sagittalen IK-Solver aus Update 11. Die geplante Welt-Fußmittenbahn wird über den aktuellen relativen Beckenrahmen in eine Knöchelanfrage umgerechnet. Während aktiver Schwungphase werden nur die begrenzten, gepaarten Gelenkdrehmomente angesteuert, **keine direkte Schwungfuß-Hilfskraft** wie im Vergleichsprofil. Die übrigen externen Becken-/Oberkörperhilfen bleiben bestehen; kein vollständig muskelgetriebenes Modell. Fußzielrotation kompensiert näherungsweise die Beckenrotation. Seitlicher Zielversatz wird gemessen, aber von der sagittalen IK nicht gelöst. Die Lastfreigabe wartet auf mindestens 50 % des nominalen Körpergewichts als gemeldete Gesamtfußlast und sechs aufeinanderfolgende Ticks mit ausreichendem Standbeinanteil. Der zehnte optionale CLI-Wert `transfer_ratio` erlaubt 0,5–0,95 (Default unverändert 0,8). Kein Absenken als endgültige Lösung.
+
+```sh
+# Beispiel: 60 % Lastschwelle, ansonsten identische Einstellungen
+ godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --audio-driver Dummy -- 1.5 stepping_ik_load 8 0 40 0.6 0.08 settled 25 0.6
+```
+Alle folgenden Läufe: 8 s, 120 Hz, 40 Ns Stoß im Stand nach 2 s, Gehziel 0,6 m/s, `settled` Fußkontakt. Die ersten Werte der Schrittspalten sind beendet/begonnen. `load_releases` zählt tatsächliche Freigaben; bei zeitgesteuerten Profilen nicht anwendbar. `ik_mean_tracking_error_m` ist Mittelwert der Abstandsmessungen zwischen Ist-Fußmitte und Sollbahn während gültiger IK-Frames; bei 0 Samples bedeutet 0 kein Messwert. `ik_frames` enthält pro 30-Hz-Fall den geplanten Fußnamen und die relativ zum Szenenursprung gespeicherte Fußmittenposition [x,z,y] oder null.
+
+| Profil | Stand: Schritte | Gang: Schritte | Gang: Lastfreigaben | Gang: IK-Samples | Gang: mittl. Bahnfehler | Gang: max. Gelenkabstand |
+|---|---:|---:|---:|---:|---:|---:|
+| stepping_shift | 0/1 | 0/2 | – | 0 | – | 0,73 cm |
+| stepping_load 80 % | 0/2 | 0/2 | 0 | 0 | – | 0,85 cm |
+| stepping_ik (Zeit) | 0/1 | 1/5 | – | 184 | 21,0 cm | 1,03 cm |
+| stepping_ik_load 80 % | 0/2 | 0/2 | 0 | 0 | – | 0,85 cm |
+| stepping_ik_load 70 % | 0/2 | 0/2 | 0 | 0 | – | 0,85 cm |
+| stepping_ik_load 60 % | 0/1 | 0/2 | 1 | 45 | 17,7 cm | 0,93 cm |
+| stepping_load 60 % | 0/1 | 0/2 | 1 | 0 | – | 0,77 cm |
+
+Alle sieben Gangversuche stürzten (min. Becken ca. 0,099 m); keine Fortbewegungs-Gates bestanden. Im Stand blieben die Figuren aufrecht (min. Becken 0,830–0,846 m), doch kein Ausgleichsschritt konnte vollständig abgeschlossen werden. Alle gemessenen Körperwerte endlich. Bei 80/70 % erreichte der Standbeinanteil kurzzeitig 100 %, aber keine sechs aufeinanderfolgenden gültigen Samples. Bei 60 % wurde in Stand- und Bewegungsfall je ein Schwung ausgelöst; keine Landung. Im zeitgesteuerten IK-Lauf wurde der erste rechte Schritt abgeschlossen und vier linke Versuche folgten, bis zum Sturz. Der seitliche maximale Zielversatz im Beckenrahmen beträgt 25,9 cm (Zeit) bzw. 46,4 cm (60 %-Last). Sagittale IK kann diese seitliche Aufgabe nicht lösen. Keine neuen UE-C++-Änderungen in diesem Update; `bUseLegIK` bleibt deaktiviert. Nächstes Experiment: räumliche Zwei-Gelenk-IK mit Knieführung, seitlicher Reichweitengrenze und Unterstützung durch die tatsächlichen Standfußkontakte. Dann kontrollierte Rücknahme der externen Hilfen. Unreal-Tests weiter offen.
