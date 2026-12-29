@@ -224,3 +224,31 @@ Bei 0,6 m/s und 60 % war die längste gültige Rohserie beim alten Gehprofil dre
 Portabler C++-Test `Tools/LegIKTests/test_transfer_filter.cpp`: 63.630 Filter-Samples plus Grenzfälle (verlorener Kontakt, ungültige Werte, Last- und Fangpunktgrenzen, Dwell) mit C++17 und UBSan bestanden. `TransferFilter` ist für 120 Hz ausgelegt, nicht an Unreal-Tick gebunden. UE ergänzt ausschließlich optionalen Debug-Fangpunkt (`bDrawCaptureDebug=false`, Magenta-Markierung auf Basis massengewichteter Geschwindigkeit und Raycast-Höhe). Keine Änderung der UE-Motorkräfte. Keine gemessene Chaos-Last, keine Filterintegration, kein UE-Build/PIE. Lokal Debug-Koordinaten, Einheiten, Support-Höhe und tatsächliche Kontaktimpulse prüfen; erst danach Filter im festen Physiktakt anbinden.
 
 Nächster Fokus: zweiter (linker) Schritt, getrennte Landungsfehler (Bodenkontakt, Zielabstand, Vertikalgeschwindigkeit), adaptive Fußziele und reproduzierbare Schrittfolge ohne externe Kraftverstärkung.
+
+## Update 16 – adaptive Fußziele und strengere Abhebe-Diagnose
+
+Ergänzt: getrennte Landungsbedingungen (Kontakt, horizontaler Zielabstand, Vertikalgeschwindigkeit, alle gleichzeitig), Rohdaten in `landing_trace`, Landepose-Serien in `landing_motion` (Tick, Seite, Ticks ohne Roh-Bodenkontakt, horizontale Verschiebung seit Freigabe). Die bisherige Landebestätigung allein beweist keinen echten Schritt. Zusätzlich wird `airborne_landings` nur bei mindestens zwei Messungen ohne Roh-Bodenkontakt und mindestens 5 cm horizontaler Bewegung gezählt; die beiden kontaktfreien Ticks müssen nicht zusammenhängend sein, also auch dieses Maß ist noch kein vollständiges Gang-Gate. **Nachprüfung Update 15:** die früher bestätigte rechte Landepose im sehr langsamen Gehversuch hatte 0 kontaktfreie Ticks und 3,27 cm Verschiebung. Die Ausgleichslandepose hatte ebenfalls 0 kontaktfreie Ticks und 2,40 cm Verschiebung. Beide waren keine vollständigen Abhebe-/Landeschritte.
+
+Optionale neue Profile (Godot):
+- `stepping_adaptive`: begrenztes pelvis-/capture-basiertes Fußziel, bis 65 % der Schwungphase maximal 3 mm/Tick nachgeführt; danach fix. 30 cm horizontale Reichweite, mind. 10 cm nomineller Seitenabstand bei neuer Zielwahl; ungültige neue Ziele werden nicht übernommen. 8 cm Schwungbogen, max. 36 zusätzliche Landeticks.
+- `stepping_adaptive_assist`: zusätzlich gegensinnige Fuß-/Becken-Schwungkraft max. 90 N, Diagnosehilfe, keine echte Muskelmodellierung.
+- `stepping_microstep`: erste Landung unverändert; ab folgender Freigabe kleineres Ziel vom gemessenen freien Fuß aus, 9 cm Vorwärtsvorschlag, max. 14 cm horizontale Zieländerung und 10 cm nominaler Seitenabstand. Keine Veränderung der bisherigen Landegate-Schwellen.
+- `stepping_microstep_assist`: zusätzliche 90-N-Paarkraft erst nach erster Landepose.
+- `stepping_lift_probe`: Kurzschrittprofil mit separater begrenzter vertikaler Fuß-Becken-Paarkraft (max. 180 N) bei gemessenem Standfußkontakt und während der ersten 65 % der Schwungphase. Verworfen für produktive Nutzung, da Stand und Gang schlechter werden.
+
+Vergleich: Godot 4.8, 120 Hz, Motorfaktor 1,5, Geschwindigkeit 0,15 m/s Sollwert, 55 % Lastanteil, settled, 25 N Lastschwelle, Schritt-Schwelle 0,08 m. 8 s, Standfall 40 Ns Stoß nach 2 s; Gehfall ab 1 s. Alle Versuchskörper bleiben physikalisch simuliert, externe Balancehilfen bestehen.
+
+| Profil | Gang: min. Becken | Landeposen/Starts | Abgehoben + versetzt | Mittl. Fußbahnfehler | Maximale horizontale Landeabweichung |
+|---|---:|---:|---:|---:|---:|
+| capture_filtered (Update 15) | 0,657 m | 1/7 | 0 | 28,5 cm | 51,0 cm |
+| adaptive | 0,182 m | 0/2 | 0 | 17,1 cm | 22,8 cm |
+| adaptive_assist | 0,179 m | 0/2 | 0 | 16,6 cm | 21,8 cm |
+| microstep | 0,657 m | 3/7 | 0 | 10,1 cm | 13,2 cm |
+| microstep_assist | 0,657 m | 3/8 | 0 | 10,2 cm | 13,2 cm |
+| lift_probe | 0,126 m | 0/1 | 0 | 13,8 cm | 16,7 cm |
+
+Kurzschritte: rechte, linke, rechte Landepose bei Tick 277, 625, 772, jeweils 0, 1, 0 kontaktfreie Ticks und 3,27 / 1,33 / 6,92 cm horizontale Verschiebung. Bodenkontakt 17/17 bei Landewartezeit, Zielabstand 12/17 gegenüber 4/81 bei Basis, Geschwindigkeit 17/17. Die Fehlerwerte sind nicht gepaarte gleiche Zieltrajektorien; neue Ziele sind absichtlich kleiner. Standfall unverändert eine Landepose, keine Abhebe-Landung. Der Hebeversuch war aktiv (28 Kraftticks im Gehfall, max. 177 N) und verschlechterte die Stabilität.
+
+30-s-Versuche ohne Standstoß: `microstep` sechs abwechselnde Landeposen / 13 Starts, null Abhebe-Landungen, Becken min. 0,099 m, Sturz; Stand min. 0,668 m. `lift_probe` keine Landepose im Gehfall, Becken min. 0,125 m, Stand min. 0,177 m. Keine Gates A–C erreicht. Keine neue UE-Laufzeitlogik. 
+
+C++-Vorbereitung `WPFootPlacement.h` (SI, engine-unabhängig) mit gespiegelter begrenzter Zielwahl, kurzem Folgeziel, maximaler Nachführungsrate, Kontakt-/Verschiebungsdiagnose und vier-Tick-Landegate. `test_foot_placement.cpp`: 20.402 gespiegelte Eingaben plus Grenzfälle mit C++17 und UBSan bestanden. Noch kein Chaos-Adapter; die GDScript-Profile bilden die Konzepte separat ab. Konkrete nächste Aufgabe: Fußhebung als isolierten Einbeinversuch messen (Ausgangslast, Kniebeuge- und Hüftachsen, tatsächliche Gelenkreaktion, Bodenfreiheit), ohne Zielabstands-Gate als erfolgreichen Gang zu interpretieren. UE-Build und PIE bleiben offen.
