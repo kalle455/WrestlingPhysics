@@ -2,6 +2,7 @@
 #include "WPPhysicsFighter.h"
 #include "WPLegIK.h"
 #include "WPStanceControl.h"
+#include "WPKneeCalibration.h"
 #include "WPPhysicsRigBridge.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -536,6 +537,26 @@ void AWPPhysicsFighter::Tick(float Dt)
             DrawDebugLine(GetWorld(), LeftSupport, RightSupport, FColor::Blue, false, -1, 0, 2.f);
         if (bLeftGrounded || bRightGrounded)
             DrawDebugLine(GetWorld(), COM, SupportPoint(COM), FColor::Yellow, false, -1, 0, 1.f);
+        if (bDrawKneeDebug)
+        {
+            // Diagnostics only: measured posterior flexion in thigh-local rest coordinates.
+            // Verify sign and constraints in Chaos; no motor/limit changes here.
+            auto DrawKnee = [&](int32 Thigh, int32 Shin)
+            {
+                const auto* ThighBody = Bodies[Thigh].Get();
+                const auto* ShinBody = Bodies[Shin].Get();
+                const FVector LocalDown = ThighBody->GetComponentQuat().UnrotateVector(-ShinBody->GetUpVector());
+                const auto Bend = WPKneeCalibration::Measure(LocalDown.X, LocalDown.Y, -LocalDown.Z);
+                if (!Bend.Valid) return;
+                const FVector LocalAnchor = Specs[Thigh].Rotation.Quaternion().UnrotateVector(Specs[Shin].Anchor-Specs[Thigh].Center);
+                const FVector Anchor = ThighBody->GetComponentTransform().TransformPosition(LocalAnchor);
+                DrawDebugString(GetWorld(), Anchor + FVector(0,0,8),
+                    FString::Printf(TEXT("Knee %.1f deg / lateral %.2f"), Bend.FlexDegrees, Bend.LateralFraction),
+                    nullptr, FColor::Cyan, 0.f);
+            };
+            DrawKnee(LThigh, LShin);
+            DrawKnee(RThigh, RShin);
+        }
         if (bDrawCaptureDebug && (bLeftGrounded || bRightGrounded))
         {
             // Debug only: mass-weighted velocity and the height above raycast support.
