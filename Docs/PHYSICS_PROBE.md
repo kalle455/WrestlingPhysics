@@ -29,3 +29,19 @@ Das Video basiert auf der tatsächlichen Aufzeichnung des ersten Versuchs; Kamer
 | 10 | 0,868 m | 86,7° | 0,500 m | 0,098 m | 0,728 m |
 
 Alle untersuchten Läufe hatten endliche gemessene Körperpositionen und Geschwindigkeiten. Die hohen Faktoren erzeugen deutliche Constraint-Fehler, daher keine pauschale Erhöhung der UE-Kräfte. Kein Faktor hat stabilen Stand UND Gang nachgewiesen. Nächste Schritte: Richtungs-/Schwerpunktregler, Torso-Stabilisierung (Neigung und Winkelgeschwindigkeit), individuelle Motorgrenzen, Fußplanzustand und Schritte im tatsächlichen UE-Projekt testen.
+
+## Update 06 – segmentierte Haltungsregelung
+Vergleich: `godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --audio-driver Dummy -- 1.5 posture 30`.
+Profil nutzt unterschiedliche PD-Gewinne/Dämpfung für Wirbelsäule, Beine und übrige Gelenke, zusätzlich kontaktabhängige begrenzte Ausgleichsdrehmomente an Becken und Brust. Die bestehende Baseline bleibt mit `-- 1 baseline 5` reproduzierbar. Winkel sind relativ zur Vertikalen. Unreal-Umrechnung der Drehmomentwerte von Nm nach kg·cm²/s² ist Faktor 10000; abweichender Solver/Constraints erfordern eigene Kalibrierung.
+
+| Ruhepose (5 s) | Min. Beckenhöhe | Max. Brustneigung | Max. Gelenkanker-Abstand |
+|---|---:|---:|---:|
+| Baseline 1 | 0,803 m | 133,5° | 0,008 m |
+| Posture 0,6 | 0,813 m | 52,0° | 0,009 m |
+| Posture 1 | 0,816 m | 41,3° | 0,009 m |
+| Posture 1,5 | 0,853 m | 27,0° | 0,007 m |
+| Posture 2 | 0,819 m | 22,0° | 0,011 m |
+
+Gewählt 1,5 aufgrund geringerer Gelenkabweichung und höherer minimaler Beckenhöhe als Faktor 2. Nach 30 Sekunden: minimale Beckenhöhe 0,779 m, maximale Brustneigung 27,6°, Brustneigung am Ende 14,8°, maximaler Gelenkanker-Abstand 0,87 cm. Horizontaler Drift 0,677 m: Ziel (unter 0,15 m) nicht erfüllt. In allen vier neuen 5-s-Profilen und dem 30-s-Profil stürzt die Laufvariante; Fortbewegung bleibt ungelöst. 30-s-Test einmal ausgeführt, keine statistische Aussage. Alle gemessenen Körperpositionen/Velocities blieben endlich. Die externe Hilfe ist absichtlich nicht rein physikalisch aus Fußreaktionskräften abgeleitet.
+
+C++: `bUsePostureProfile` standardmäßig aktiv (experimental), `PostureMultiplier` auf 1,5. Bei abgeschaltetem Profil ursprüngliche PD-Werte. Die Kräfte im Unreal-Prototyp sind im Bodenkontakt begrenzt und werden bei erkanntem Sturz/Schlaffmodus wie bisher abgeschaltet. UE-Tests weiterhin offen.

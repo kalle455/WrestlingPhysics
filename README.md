@@ -61,3 +61,6 @@ Wenn die FBX-Datei unter /Game/WrestlingPhysics/Rig/WP_Humanoid als Skeletal Mes
 
 ### Externe Physikdiagnose (Update 05)
 Tools/PhysicsProbe ist ein unabhängiges GodotPhysics-Testprogramm zur Vorprüfung der Capsule-Geometrie und Regelungsversuche (nicht Unreal). Passive Reaktion messbar; aktive Körperhaltung und Laufversuch sind durchgefallen. Siehe Docs/PHYSICS_PROBE.md und die Referenzanalyse Docs/MOVEMENT_RESEARCH.md.
+
+### Haltungsregler (Update 06)
+Ein getrenntes experimentelles Reglerprofil für Wirbelsäule, Beine, kleinere Gelenke und Boden-gebundene Becken-/Brustbalance ist im UE-C++-Quellcode implementiert. Externe Diagnose bei Faktor 1,5: reduzierte Oberkörperneigung und 30 Sekunden erhöhte Beckenhöhe, aber 0,677 m Drift und weiterhin Sturz beim Laufversuch. Siehe Docs/PHYSICS_PROBE.md und Docs/DEVELOPER_FORUM_RESEARCH.md. UE-Kompilierung/Chaos-Test noch offen.

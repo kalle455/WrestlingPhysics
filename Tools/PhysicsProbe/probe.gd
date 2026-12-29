@@ -7,7 +7,8 @@ var cases: Array = []
 var frames: Array = []
 var tick := 0
 var motor_multiplier := 1.0
-const STEPS := 600
+var controller_profile := "baseline"
+var steps := 600
 const HINGES := ["LShin","RShin","LForearm","RForearm"]
 
 func _initialize():
@@ -19,6 +20,10 @@ func v(a: Array) -> Vector3:
 func _start():
     if OS.get_cmdline_user_args().size() > 0:
         motor_multiplier = clampf(float(OS.get_cmdline_user_args()[0]), 0.1, 30.0)
+    if OS.get_cmdline_user_args().size() > 1:
+        controller_profile = OS.get_cmdline_user_args()[1]
+    if OS.get_cmdline_user_args().size() > 2:
+        steps = int(clampf(float(OS.get_cmdline_user_args()[2]),1.0,30.0)*120)
     layout = JSON.parse_string(FileAccess.get_file_as_string("res://layout.json"))
     world = Node3D.new()
     root.add_child(world)
@@ -120,16 +125,32 @@ func motors(c: Dictionary):
         var ch: RigidBody3D=bodies[row.id]
         var want: Quaternion=pa.basis.get_rotation_quaternion()*target[row.parent].inverse()*target[row.id]
         var err:=error_rotation(want,ch.basis.get_rotation_quaternion())
-        var tor: Vector3=(18.0*motor_multiplier*err-sqrt(motor_multiplier)*(ch.angular_velocity-pa.angular_velocity))*row.gain*gain_scale
+        var kp:=18.0*motor_multiplier
+        var kd:=sqrt(motor_multiplier)
+        var limit:=18.0*motor_multiplier
+        if controller_profile=="posture":
+            if row.id in ["SpineLower","SpineMid","Chest"]:
+                kp=45.0*motor_multiplier; kd=9.0; limit=45.0*motor_multiplier
+            elif row.id in ["LThigh","RThigh","LShin","RShin","LFoot","RFoot"]:
+                kp=40.0*motor_multiplier; kd=7.0; limit=45.0*motor_multiplier
+            else:
+                kp=22.0; kd=4.0; limit=18.0
+        var tor: Vector3=(kp*err-kd*(ch.angular_velocity-pa.angular_velocity))*row.gain*gain_scale
         if row.id in HINGES:
             var hinge: Vector3=pa.basis*Vector3(0,0,1)
             tor=hinge*tor.dot(hinge)
-        tor=tor.limit_length(18.0*motor_multiplier*row.gain)
+        tor=tor.limit_length(limit*row.gain)
         ch.apply_torque(tor)
         pa.apply_torque(-tor)
     var pelvis: RigidBody3D=bodies.Pelvis
     if not (g_l or g_r) or pelvis.position.y<0.48: return
-    pelvis.apply_torque((18.0*motor_multiplier*error_rotation(rests.Pelvis,pelvis.basis.get_rotation_quaternion())-sqrt(motor_multiplier)*pelvis.angular_velocity).limit_length(18.0*motor_multiplier))
+    if controller_profile=="posture":
+        # Explicit external upright assistance, active only on contact.
+        var chest: RigidBody3D=bodies.Chest
+        pelvis.apply_torque((70.0*error_rotation(rests.Pelvis,pelvis.basis.get_rotation_quaternion())-10.0*pelvis.angular_velocity).limit_length(65.0))
+        chest.apply_torque((100.0*error_rotation(rests.Chest,chest.basis.get_rotation_quaternion())-12.0*chest.angular_velocity).limit_length(75.0))
+    else:
+        pelvis.apply_torque((18.0*motor_multiplier*error_rotation(rests.Pelvis,pelvis.basis.get_rotation_quaternion())-sqrt(motor_multiplier)*pelvis.angular_velocity).limit_length(18.0*motor_multiplier))
     var com:=Vector3.ZERO
     var mass:=0.0
     for row in layout:
@@ -175,12 +196,12 @@ func step():
                 sample_bodies.append([[pos.x,pos.z,pos.y],[axis.x,axis.z,axis.y]])
             sample.append(sample_bodies)
         frames.append(sample)
-    if tick>=STEPS:
+    if tick>=steps:
         var summary: Array=[]
         for c in cases:
             summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement})
         var out:=FileAccess.open("res://probe_result.json",FileAccess.WRITE)
-        out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"motor_multiplier":motor_multiplier,"summary":summary,"frames":frames}))
+        out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"seconds":steps/120.0,"motor_multiplier":motor_multiplier,"controller_profile":controller_profile,"summary":summary,"frames":frames}))
         out.close()
         print(JSON.stringify(summary))
         quit()

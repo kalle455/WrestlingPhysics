@@ -49,3 +49,6 @@ Wichtig: Ein nicht bestandener P01/P02 blockiert jede Entwicklung von Wrestling-
 
 ## Externer Diagnose-Stand (GodotPhysics, 120 Hz)
 Passivtest: Sturz und endliche Werte beobachtet. Aktive Ruhepose: Beckenhöhe bleibt zunächst ausreichend, Brust kippt über 130°; nicht bestanden. Laufversuch: Sturz, nicht bestanden. Unreal-Tests bleiben offen. Reproduzierbares Testprogramm und Daten in Tools/PhysicsProbe; Messbericht in Docs/PHYSICS_PROBE.md.
+
+## Update 06 – Haltungsprofil
+Godot-30-s-Test: maximale Brustneigung 27,6 Grad, Becken mindestens 0,779 m, Joint-Anchor-Abweichung maximal 0,87 cm. Drift 0,677 m: Standplatztreue nicht erreicht; Laufversuch weiterhin nicht bestanden. UE-Tests P02, P05 und P08 mit aktiviertem und deaktiviertem PostureProfile wiederholen.

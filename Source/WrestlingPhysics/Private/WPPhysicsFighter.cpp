@@ -306,16 +306,41 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
         const FQuat Wanted = Parent->GetComponentQuat() * Target[Specs[I].Parent].Inverse() * Target[I];
         const FVector Error = RotationError(Wanted, Child->GetComponentQuat());
         const FVector RelOmega = Child->GetPhysicsAngularVelocityInRadians()-Parent->GetPhysicsAngularVelocityInRadians();
-        // Smaller neck, clavicle and wrist bodies need proportionally lower motor gains.
+        // Separate torso, legs and smaller joints; validated only in the independent probe.
         const float Gain = Specs[I].MotorScale;
-        FVector MotorTorque = Scale * Gain * (MuscleStiffness * Error - MuscleDamping * RelOmega);
+        float Kp = MuscleStiffness;
+        float Kd = MuscleDamping;
+        float TorqueLimit = MaxJointTorque;
+        if (bUsePostureProfile)
+        {
+            const float Multiplier = FMath::Clamp(PostureMultiplier, .5f, 2.f);
+            if (I == SpineLower || I == SpineMid || I == Chest)
+            {
+                Kp = 450000.f * Multiplier;
+                Kd = 90000.f;
+                TorqueLimit = 450000.f * Multiplier;
+            }
+            else if (I == LThigh || I == RThigh || I == LShin || I == RShin || I == LFoot || I == RFoot)
+            {
+                Kp = 400000.f * Multiplier;
+                Kd = 70000.f;
+                TorqueLimit = 450000.f * Multiplier;
+            }
+            else
+            {
+                Kp = 220000.f;
+                Kd = 40000.f;
+                TorqueLimit = 180000.f;
+            }
+        }
+        FVector MotorTorque = Scale * Gain * (Kp * Error - Kd * RelOmega);
         if (IsHinge(I))
         {
             const FVector RestAxis = Specs[Specs[I].Parent].Rotation.Quaternion().UnrotateVector(FVector::RightVector);
             const FVector HingeAxis = Parent->GetComponentQuat().RotateVector(RestAxis);
             MotorTorque = HingeAxis * FVector::DotProduct(MotorTorque, HingeAxis);
         }
-        const FVector Torque = ClampMagnitude(MotorTorque, MaxJointTorque * Gain);
+        const FVector Torque = ClampMagnitude(MotorTorque, TorqueLimit * Gain);
         Child->AddTorqueInRadians(Torque);
         Parent->AddTorqueInRadians(-Torque);
     }
@@ -323,7 +348,21 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
     auto* P = Bodies[Pelvis].Get();
     // External, bounded balance assist: deliberately not a foot-only locomotion solver.
     const FVector OrientError = RotationError(Target[Pelvis], P->GetComponentQuat());
-    P->AddTorqueInRadians(ClampMagnitude(Scale*(MuscleStiffness*OrientError-MuscleDamping*P->GetPhysicsAngularVelocityInRadians()), MaxJointTorque));
+    if (bUsePostureProfile)
+    {
+        // Deliberate external ground-gated balance assistance. The body remains simulated.
+        P->AddTorqueInRadians(ClampMagnitude(700000.f * OrientError
+            - 100000.f * P->GetPhysicsAngularVelocityInRadians(), 650000.f));
+        auto* Torso = Bodies[Chest].Get();
+        const FVector TorsoError = RotationError(Target[Chest], Torso->GetComponentQuat());
+        Torso->AddTorqueInRadians(ClampMagnitude(1000000.f * TorsoError
+            - 120000.f * Torso->GetPhysicsAngularVelocityInRadians(), 750000.f));
+    }
+    else
+    {
+        P->AddTorqueInRadians(ClampMagnitude(Scale * (MuscleStiffness * OrientError
+            - MuscleDamping * P->GetPhysicsAngularVelocityInRadians()), MaxJointTorque));
+    }
     const FVector COM = CenterOfMass();
     const FVector Support = SupportPoint(COM);
     FVector Offset = Support - COM;

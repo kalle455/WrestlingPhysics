@@ -30,6 +30,10 @@ public:
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MuscleDamping = 10000.f;
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MaxJointTorque = 180000.f;
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MaxSpeed = 180.f;
+    // Experimental diagnostic-derived profile; toggle off to compare the original PD gains.
+    UPROPERTY(EditAnywhere, Category="Physics|Posture") bool bUsePostureProfile = true;
+    UPROPERTY(EditAnywhere, Category="Physics|Posture", meta=(ClampMin="0.5", ClampMax="2.0"))
+    float PostureMultiplier = 1.5f;
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawDebug = true;
     UPROPERTY(EditAnywhere, Category="Physics|Rig") TObjectPtr<USkeletalMesh> HumanoidMesh;
 private:
