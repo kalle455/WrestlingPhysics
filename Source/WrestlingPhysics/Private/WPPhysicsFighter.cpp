@@ -309,12 +309,23 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
             const double Swing = FMath::Sin(Phase);
             const double X = 18.0 * SpeedAlpha * Swing;
             const double Down = Upper + Lower - 1.0 - 10.0 * SpeedAlpha * FMath::Max(0.0, Swing);
-            const auto IK = WPLegIK::Solve(X, Down, Upper, Lower);
+            double Side = 0.0;
+            if (bUseSpatialLegIK)
+            {
+                const FQuat Frame = Bodies[Pelvis]->GetComponentQuat() * Specs[Pelvis].Rotation.Quaternion().Inverse();
+                const FVector Hip = Bodies[Pelvis]->GetComponentLocation() + Frame.RotateVector(Specs[Thigh].Anchor - Specs[Pelvis].Center);
+                const FVector LocalAnkle = Specs[Foot].Rotation.Quaternion().UnrotateVector(Specs[Foot].Anchor - Specs[Foot].Center);
+                const FVector Ankle = Bodies[Foot]->GetComponentTransform().TransformPosition(LocalAnkle);
+                Side = FMath::Clamp(Frame.UnrotateVector(Ankle - Hip).Y, -18.0, 18.0)
+                    * (1.0 - SpeedAlpha * FMath::Max(0.0, Swing));
+            }
+            const auto IK = WPLegIK::SolveSpatial(X, Side, Down, Upper, Lower);
             if (!IK.Valid) return;
+            const FQuat Roll(FVector::ForwardVector, IK.Roll);
             // UE positive rotation around +Y drives the downward leg posteriorly.
             const double Blend = FMath::Clamp(static_cast<double>(SpeedAlpha) * 3.0, 0.0, 1.0);
-            Target[Thigh] = FQuat::Slerp(Target[Thigh], Facing * FQuat(FVector::RightVector, -IK.Thigh) * Specs[Thigh].Rotation.Quaternion(), Blend);
-            Target[Shin] = FQuat::Slerp(Target[Shin], Facing * FQuat(FVector::RightVector, -IK.Thigh + IK.Flex) * Specs[Shin].Rotation.Quaternion(), Blend);
+            Target[Thigh] = FQuat::Slerp(Target[Thigh], Facing * Roll * FQuat(FVector::RightVector, -IK.Thigh) * Specs[Thigh].Rotation.Quaternion(), Blend);
+            Target[Shin] = FQuat::Slerp(Target[Shin], Facing * Roll * FQuat(FVector::RightVector, -IK.Thigh + IK.Flex) * Specs[Shin].Rotation.Quaternion(), Blend);
             Target[Foot] = FQuat::Slerp(Target[Foot], Facing * Specs[Foot].Rotation.Quaternion(), Blend);
         };
         SolveLeg(LThigh, LShin, LFoot, GaitPhase);
@@ -326,7 +337,13 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
     {
         auto* Child = Bodies[I].Get();
         auto* Parent = Bodies[Specs[I].Parent].Get();
-        const FQuat Wanted = Parent->GetComponentQuat() * Target[Specs[I].Parent].Inverse() * Target[I];
+        FQuat Relative = Target[Specs[I].Parent].Inverse() * Target[I];
+        if (bUseAnimationReference && bGrounded && !bFallen && AnimationReferenceAge <= 0.15f)
+        {
+            if (const FQuat* Reference = AnimationJointTargets.Find(Specs[I].Name))
+                Relative = FQuat::Slerp(Relative, *Reference, AnimationReferenceWeight);
+        }
+        const FQuat Wanted = Parent->GetComponentQuat() * Relative;
         const FVector Error = RotationError(Wanted, Child->GetComponentQuat());
         const FVector RelOmega = Child->GetPhysicsAngularVelocityInRadians()-Parent->GetPhysicsAngularVelocityInRadians();
         // Separate torso, legs and smaller joints; validated only in the independent probe.
@@ -397,9 +414,34 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
         + ClampMagnitude(Offset,35.f)*Centering;
     P->AddForce(ClampMagnitude(Force, 65000.f));
 }
+void AWPPhysicsFighter::ClearAnimationJointTargets()
+{
+    AnimationJointTargets.Reset();
+    AnimationReferenceWeight = 0.f;
+    AnimationReferenceAge = 1.f;
+}
+void AWPPhysicsFighter::SetAnimationJointTargets(const TMap<FName, FQuat>& Targets, float Weight)
+{
+    ClearAnimationJointTargets();
+    if (!FMath::IsFinite(Weight) || Weight <= 0.f) return;
+    for (int32 I=1; I<Count; ++I)
+    {
+        const FQuat* Input = Targets.Find(Specs[I].Name);
+        if (!Input || Input->ContainsNaN() || !Input->IsNormalized()) continue;
+        const FQuat Rest = Specs[Specs[I].Parent].Rotation.Quaternion().Inverse() * Specs[I].Rotation.Quaternion();
+        const double Angle = Rest.AngularDistance(*Input);
+        const double Limit = FMath::DegreesToRadians(IsHinge(I) ? 85.0 : 45.0);
+        const double Alpha = Angle > Limit ? Limit / Angle : 1.0;
+        AnimationJointTargets.Add(Specs[I].Name, FQuat::Slerp(Rest, *Input, Alpha));
+    }
+    AnimationReferenceWeight = FMath::Clamp(Weight, 0.f, 1.f);
+    AnimationReferenceAge = 0.f;
+}
 void AWPPhysicsFighter::Tick(float Dt)
 {
     Super::Tick(Dt);
+    AnimationReferenceAge += FMath::Max(0.f, Dt);
+    if (AnimationReferenceAge > 0.15f && !AnimationJointTargets.IsEmpty()) ClearAnimationJointTargets();
     if (Bodies.Num()!=Count) return;
     if (!HasFiniteBodies())
     {
@@ -462,6 +504,7 @@ void AWPPhysicsFighter::OnReset() { ResetAt(SpawnOrigin); }
 void AWPPhysicsFighter::ResetAt(const FVector& Position)
 {
     // Teleport all bodies as a single reset operation; never used in locomotion.
+    ClearAnimationJointTargets();
     SpawnOrigin=Position; bFallen=false; bLimp=false; GaitPhase=0; MoveIntent=FVector2D::ZeroVector;
     FacingYaw=GetActorRotation().Yaw;
     bPhysicsFault = false;
