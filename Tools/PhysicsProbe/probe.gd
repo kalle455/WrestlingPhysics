@@ -37,6 +37,7 @@ var floor_rid: RID
 var contact_mode := "height"
 var load_threshold_n := 25.0
 var contact_frames: Array=[]
+var ik_frames: Array=[]
 var layout: Array
 var cases: Array = []
 var frames: Array = []
@@ -45,6 +46,7 @@ var motor_multiplier := 1.0
 var controller_profile := "baseline"
 var steps := 600
 var anchor_gain := 600.0
+var transfer_ratio := 0.8
 var disturbance := 0.0
 var gait_speed := 1.8
 var step_trigger := 0.11
@@ -80,6 +82,8 @@ func _start():
         return
     if OS.get_cmdline_user_args().size() > 8:
         load_threshold_n=clampf(float(OS.get_cmdline_user_args()[8]),0.0,200.0)
+    if OS.get_cmdline_user_args().size() > 9:
+        transfer_ratio=clampf(float(OS.get_cmdline_user_args()[9]),0.5,0.95)
     layout = JSON.parse_string(FileAccess.get_file_as_string("res://layout.json"))
     world = Node3D.new()
     root.add_child(world)
@@ -158,7 +162,7 @@ func build_case(mode: int):
         j.node_b=j.get_path_to(child)
         anchors.append([parent,child,parent.to_local(anchor),child.to_local(anchor)])
     cases.append({"mode":mode,"origin":origin,"bodies":bodies,"rests":rests,"anchors":anchors,
-        "max_gap":0.0,"min_chest_up":1.0,"final_chest_up":1.0,"finite":true,"min_pelvis":100.0,"final_pelvis":0.0,"displacement":0.0,"max_displacement":0.0,"swing":"","swing_start":Vector3.ZERO,"swing_target":Vector3.ZERO,"swing_tick":0,"cooldown":0,"step_starts":0,"step_landings":0,"step_aborts":0,"max_capture_error":0.0,"shift_until":0,"lost_contact":0,"step_events":[],"last_landed":"","contact_stats":{"samples":0,"height_only":0,"contact_only":0,"both":0,"neither":0,"loaded_samples":0,"contact_saturated":0,"total_load_n":0.0,"peak_load_n":0.0,"no_support_ticks":0,"upright_ticks":0}})
+        "max_gap":0.0,"min_chest_up":1.0,"final_chest_up":1.0,"finite":true,"min_pelvis":100.0,"final_pelvis":0.0,"displacement":0.0,"max_displacement":0.0,"swing":"","swing_start":Vector3.ZERO,"swing_target":Vector3.ZERO,"swing_tick":0,"cooldown":0,"step_starts":0,"step_landings":0,"step_aborts":0,"max_capture_error":0.0,"shift_until":0,"lost_contact":0,"step_events":[],"last_landed":"","ik_goal_valid":false,"ik_goal":Vector3.ZERO,"ik_samples":0,"ik_error_sum":0.0,"ik_max_lateral_error":0.0,"max_stance_share":0.0,"load_releases":0,"contact_stats":{"samples":0,"height_only":0,"contact_only":0,"both":0,"neither":0,"loaded_samples":0,"contact_saturated":0,"total_load_n":0.0,"peak_load_n":0.0,"no_support_ticks":0,"upright_ticks":0}})
 
 func error_rotation(wanted: Quaternion, actual: Quaternion) -> Vector3:
     var q: Quaternion=(wanted*actual.inverse()).normalized()
@@ -224,8 +228,9 @@ func flat(a: Vector3) -> Vector3:
 func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
     var b: Dictionary=c.bodies
     var pelvis: RigidBody3D=b.Pelvis
-    var shift_profile:=controller_profile in ["stepping_shift","stepping_load"]
-    var load_profile:=controller_profile=="stepping_load"
+    var shift_profile:=controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load"]
+    var load_profile:=controller_profile in ["stepping_load","stepping_ik_load"]
+    var ik_profile:=controller_profile in ["stepping_ik","stepping_ik_load"]
     var com:=Vector3.ZERO
     var com_v:=Vector3.ZERO
     var mass:=0.0
@@ -255,12 +260,15 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
             var stance: ContactFoot=b.RFoot if c.swing=="LFoot" else b.LFoot
             var free_foot: ContactFoot=swing as ContactFoot
             var total:=stance.vertical_load_n+free_foot.vertical_load_n
-            var ready:=stance.ready_sample and free_foot.ready_sample and stance.floor_contacts>0 and total>=0.5*mass*9.81 and stance.vertical_load_n>=0.8*total
+            if total>=0.5*mass*9.81:
+                c.max_stance_share=maxf(c.max_stance_share,stance.vertical_load_n/maxf(total,0.001))
+            var ready:=stance.ready_sample and free_foot.ready_sample and stance.floor_contacts>0 and total>=0.5*mass*9.81 and stance.vertical_load_n>=transfer_ratio*total
             c.transfer_ticks=c.transfer_ticks+1 if ready else 0
             if c.transfer_ticks>=6:
                 c.swing_start=swing.position
                 c.swing_tick=tick
                 c.shift_until=tick
+                c.load_releases+=1
                 c.step_events.append([tick,c.swing,"load_ready"])
             elif tick>=c.shift_until:
                 c.step_aborts+=1
@@ -302,6 +310,10 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
         var smooth_t:=t*t*(3.0-2.0*t)
         var goal: Vector3=c.swing_start.lerp(c.swing_target,smooth_t)
         goal.y+=0.12*sin(PI*t)
+        if ik_profile:
+            c.ik_goal=goal
+            c.ik_goal_valid=true
+            return
         var assist: Vector3=(goal-swing.position)*750.0-swing.linear_velocity*18.0
         assist=assist.limit_length(180.0)
         # Paired internal force: approximate muscle action between foot and pelvis.
@@ -353,7 +365,7 @@ func motors(c: Dictionary):
     var bodies: Dictionary=c.bodies
     var rests: Dictionary=c.rests
     var moving: bool=c.mode==2 and tick>=120
-    var wave: float=sin(tick/120.0*7.0) if moving and controller_profile not in ["stepping","stepping_shift","stepping_load"] else 0.0
+    var wave: float=sin(tick/120.0*7.0) if moving and controller_profile not in ["stepping","stepping_shift","stepping_load","stepping_ik","stepping_ik_load"] else 0.0
     var target: Dictionary=rests.duplicate()
     for key in ["LThigh","RThigh","LShin","RShin"]:
         var sign_value: float=1.0 if key.begins_with("L") else -1.0
@@ -362,7 +374,8 @@ func motors(c: Dictionary):
         target[key]=Quaternion(Vector3(0,0,1),angle)*rests[key]
     var g_l:=grounded(bodies.LFoot)
     var g_r:=grounded(bodies.RFoot)
-    if controller_profile in ["stepping","stepping_shift","stepping_load"]:
+    c.ik_goal_valid=false
+    if controller_profile in ["stepping","stepping_shift","stepping_load","stepping_ik","stepping_ik_load"]:
         plan_step(c,moving,g_l,g_r)
     if controller_profile=="ik_gait" and moving and (g_l or g_r):
         var alpha:=gait_speed/1.8 if moving else 0.0
@@ -374,6 +387,23 @@ func motors(c: Dictionary):
             target[side+"Thigh"]=target[side+"Thigh"].slerp(Quaternion(Vector3(0,0,1),ik.x)*rests[side+"Thigh"],blend)
             target[side+"Shin"]=target[side+"Shin"].slerp(Quaternion(Vector3(0,0,1),ik.x-ik.y)*rests[side+"Shin"],blend)
             target[side+"Foot"]=rests[side+"Foot"]
+    if c.ik_goal_valid and c.swing!="":
+        # Convert the world foot-center goal into a pelvis-relative sagittal ankle goal.
+        # The foot is not moved directly: only the existing equal/opposite PD torques act.
+        var pelvis_body: RigidBody3D=bodies.Pelvis
+        var frame: Basis=pelvis_body.basis*Basis(rests.Pelvis).inverse()
+        var side: String=c.swing.left(1)
+        var hip:=pelvis_body.position+frame*Vector3(0,-0.02,-0.12 if side=="L" else 0.12)
+        var ankle_goal: Vector3=c.ik_goal+Vector3(-0.07,0.06,0)
+        var delta:=frame.inverse()*(ankle_goal-hip)
+        var ik:=solve_leg_ik(delta.x,-delta.y,0.39,0.38)
+        target[side+"Thigh"]=Quaternion(Vector3(0,0,1),ik.x)*rests[side+"Thigh"]
+        target[side+"Shin"]=Quaternion(Vector3(0,0,1),ik.x-ik.y)*rests[side+"Shin"]
+        # Compensate pelvis pitch: desired foot axis is horizontal in world.
+        target[side+"Foot"]=frame.get_rotation_quaternion().inverse()*rests[side+"Foot"]
+        c.ik_samples+=1
+        c.ik_error_sum+=bodies[c.swing].position.distance_to(c.ik_goal)
+        c.ik_max_lateral_error=maxf(c.ik_max_lateral_error,absf(delta.z))
     var gain_scale:=1.0 if g_l or g_r else 0.35
     for row in layout:
         if row.parent=="INDEX_NONE": continue
@@ -384,7 +414,7 @@ func motors(c: Dictionary):
         var kp:=18.0*motor_multiplier
         var kd:=sqrt(motor_multiplier)
         var limit:=18.0*motor_multiplier
-        if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait"]:
+        if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait","stepping_ik","stepping_ik_load"]:
             if row.id in ["SpineLower","SpineMid","Chest"]:
                 kp=45.0*motor_multiplier; kd=9.0; limit=45.0*motor_multiplier
             elif row.id in ["LThigh","RThigh","LShin","RShin","LFoot","RFoot"]:
@@ -403,7 +433,7 @@ func motors(c: Dictionary):
         pa.apply_torque(-tor)
     var pelvis: RigidBody3D=bodies.Pelvis
     if not (g_l or g_r) or pelvis.position.y<0.48: return
-    if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait"]:
+    if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait","stepping_ik","stepping_ik_load"]:
         # Explicit external upright assistance, active only on contact.
         var chest: RigidBody3D=bodies.Chest
         pelvis.apply_torque((70.0*error_rotation(rests.Pelvis,pelvis.basis.get_rotation_quaternion())-10.0*pelvis.angular_velocity).limit_length(65.0))
@@ -419,19 +449,19 @@ func motors(c: Dictionary):
     var support: Vector3=bodies.LFoot.position if g_l else bodies.RFoot.position
     if g_l and g_r:
         support=Geometry3D.get_closest_point_to_segment(Vector3(com.x,support.y,com.z),bodies.LFoot.position,bodies.RFoot.position)
-    if controller_profile in ["stepping_shift","stepping_load"] and c.swing!="":
+    if controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load"] and c.swing!="":
         support=bodies.RFoot.position if c.swing=="LFoot" else bodies.LFoot.position
     var offset:=support-com
     offset.y=0
     var velocity:=pelvis.linear_velocity
     velocity.y=0
     var desired:=Vector3(gait_speed,0,0) if moving else Vector3.ZERO
-    if controller_profile in ["stepping_shift","stepping_load"]:
+    if controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load"]:
         desired*=clampf((tick-120)/90.0,0.0,1.0) if moving else 0.0
         if c.swing!="" and tick<c.shift_until:
             desired=Vector3.ZERO
     var force: Vector3=(desired-velocity)*650.0+offset.limit_length(.35)*(650.0 if moving else 1800.0)
-    if controller_profile in ["stepping_shift","stepping_load"] and c.swing!="":
+    if controller_profile in ["stepping_shift","stepping_load","stepping_ik","stepping_ik_load"] and c.swing!="":
         force=(desired-velocity)*400.0+offset.limit_length(0.35)*1700.0
     if controller_profile=="anchored" and not moving:
         var anchor_error: Vector3=c.origin-pelvis.position
@@ -463,6 +493,7 @@ func step():
             if not body.position.is_finite() or not body.linear_velocity.is_finite(): c.finite=false
     if tick%4==0:
         var sample: Array=[]
+        var goals: Array=[]
         for c in cases:
             var sample_bodies: Array=[]
             for row in layout:
@@ -471,14 +502,20 @@ func step():
                 var axis: Vector3=b.basis.y
                 sample_bodies.append([[pos.x,pos.z,pos.y],[axis.x,axis.z,axis.y]])
             sample.append(sample_bodies)
+            if c.ik_goal_valid:
+                var goal: Vector3=c.ik_goal-c.origin
+                goals.append([c.swing,[goal.x,goal.z,goal.y]])
+            else:
+                goals.append(null)
+        ik_frames.append(goals)
         frames.append(sample)
         contact_frames.append(current_contacts)
     if tick>=steps:
         var summary: Array=[]
         for c in cases:
-            summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement,"max_displacement_m":c.max_displacement,"step_starts":c.step_starts,"step_landings":c.step_landings,"step_aborts":c.step_aborts,"max_capture_error_m":c.max_capture_error,"step_events":c.step_events,"contact_stats":c.contact_stats})
+            summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement,"max_displacement_m":c.max_displacement,"step_starts":c.step_starts,"step_landings":c.step_landings,"step_aborts":c.step_aborts,"max_capture_error_m":c.max_capture_error,"step_events":c.step_events,"ik_samples":c.ik_samples,"ik_mean_tracking_error_m":c.ik_error_sum/maxi(c.ik_samples,1),"ik_max_lateral_error_m":c.ik_max_lateral_error,"max_stance_share":c.max_stance_share,"load_releases":c.load_releases,"contact_stats":c.contact_stats})
         var out:=FileAccess.open("res://probe_result.json",FileAccess.WRITE)
-        out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"seconds":steps/120.0,"motor_multiplier":motor_multiplier,"controller_profile":controller_profile,"anchor_gain":anchor_gain,"disturbance_ns":disturbance,"gait_speed_m_s":gait_speed,"step_trigger_m":step_trigger,"contact_mode":contact_mode,"load_threshold_n":load_threshold_n,"summary":summary,"frames":frames,"contact_frames":contact_frames}))
+        out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"seconds":steps/120.0,"motor_multiplier":motor_multiplier,"controller_profile":controller_profile,"anchor_gain":anchor_gain,"disturbance_ns":disturbance,"gait_speed_m_s":gait_speed,"step_trigger_m":step_trigger,"contact_mode":contact_mode,"load_threshold_n":load_threshold_n,"transfer_ratio":transfer_ratio,"summary":summary,"frames":frames,"contact_frames":contact_frames,"ik_frames":ik_frames}))
         out.close()
         print(JSON.stringify(summary))
         quit()
