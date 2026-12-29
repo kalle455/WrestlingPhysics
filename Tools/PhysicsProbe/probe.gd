@@ -9,6 +9,7 @@ var tick := 0
 var motor_multiplier := 1.0
 var controller_profile := "baseline"
 var steps := 600
+var anchor_gain := 600.0
 const HINGES := ["LShin","RShin","LForearm","RForearm"]
 
 func _initialize():
@@ -24,6 +25,8 @@ func _start():
         controller_profile = OS.get_cmdline_user_args()[1]
     if OS.get_cmdline_user_args().size() > 2:
         steps = int(clampf(float(OS.get_cmdline_user_args()[2]),1.0,30.0)*120)
+    if OS.get_cmdline_user_args().size() > 3:
+        anchor_gain = clampf(float(OS.get_cmdline_user_args()[3]),0.0,2000.0)
     layout = JSON.parse_string(FileAccess.get_file_as_string("res://layout.json"))
     world = Node3D.new()
     root.add_child(world)
@@ -92,7 +95,7 @@ func build_case(mode: int):
         j.node_b=j.get_path_to(child)
         anchors.append([parent,child,parent.to_local(anchor),child.to_local(anchor)])
     cases.append({"mode":mode,"origin":origin,"bodies":bodies,"rests":rests,"anchors":anchors,
-        "max_gap":0.0,"min_chest_up":1.0,"final_chest_up":1.0,"finite":true,"min_pelvis":100.0,"final_pelvis":0.0,"displacement":0.0})
+        "max_gap":0.0,"min_chest_up":1.0,"final_chest_up":1.0,"finite":true,"min_pelvis":100.0,"final_pelvis":0.0,"displacement":0.0,"max_displacement":0.0})
 
 func error_rotation(wanted: Quaternion, actual: Quaternion) -> Vector3:
     var q: Quaternion=(wanted*actual.inverse()).normalized()
@@ -128,7 +131,7 @@ func motors(c: Dictionary):
         var kp:=18.0*motor_multiplier
         var kd:=sqrt(motor_multiplier)
         var limit:=18.0*motor_multiplier
-        if controller_profile=="posture":
+        if controller_profile in ["posture","anchored"]:
             if row.id in ["SpineLower","SpineMid","Chest"]:
                 kp=45.0*motor_multiplier; kd=9.0; limit=45.0*motor_multiplier
             elif row.id in ["LThigh","RThigh","LShin","RShin","LFoot","RFoot"]:
@@ -144,7 +147,7 @@ func motors(c: Dictionary):
         pa.apply_torque(-tor)
     var pelvis: RigidBody3D=bodies.Pelvis
     if not (g_l or g_r) or pelvis.position.y<0.48: return
-    if controller_profile=="posture":
+    if controller_profile in ["posture","anchored"]:
         # Explicit external upright assistance, active only on contact.
         var chest: RigidBody3D=bodies.Chest
         pelvis.apply_torque((70.0*error_rotation(rests.Pelvis,pelvis.basis.get_rotation_quaternion())-10.0*pelvis.angular_velocity).limit_length(65.0))
@@ -166,6 +169,11 @@ func motors(c: Dictionary):
     velocity.y=0
     var desired:=Vector3(1.8,0,0) if moving else Vector3.ZERO
     var force: Vector3=(desired-velocity)*650.0+offset.limit_length(.35)*(650.0 if moving else 1800.0)
+    if controller_profile=="anchored" and not moving:
+        var anchor_error: Vector3=c.origin-pelvis.position
+        anchor_error.y=0.0
+        # Experimental world-space station keeping; external assistance, not foot traction.
+        force += anchor_error.limit_length(0.35)*anchor_gain
     pelvis.apply_central_force(force.limit_length(650.0))
 
 func step():
@@ -180,6 +188,7 @@ func step():
         c.min_chest_up=minf(c.min_chest_up,chest_up)
         c.final_chest_up=chest_up
         c.displacement=(Vector2(pelvis.position.x,pelvis.position.z)-Vector2(c.origin.x,c.origin.z)).length()
+        c.max_displacement=maxf(c.max_displacement,c.displacement)
         for a in c.anchors:
             var gap: float=a[0].to_global(a[2]).distance_to(a[1].to_global(a[3]))
             c.max_gap=maxf(c.max_gap,gap)
@@ -199,9 +208,9 @@ func step():
     if tick>=steps:
         var summary: Array=[]
         for c in cases:
-            summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement})
+            summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement,"max_displacement_m":c.max_displacement})
         var out:=FileAccess.open("res://probe_result.json",FileAccess.WRITE)
-        out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"seconds":steps/120.0,"motor_multiplier":motor_multiplier,"controller_profile":controller_profile,"summary":summary,"frames":frames}))
+        out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"seconds":steps/120.0,"motor_multiplier":motor_multiplier,"controller_profile":controller_profile,"anchor_gain":anchor_gain,"summary":summary,"frames":frames}))
         out.close()
         print(JSON.stringify(summary))
         quit()
