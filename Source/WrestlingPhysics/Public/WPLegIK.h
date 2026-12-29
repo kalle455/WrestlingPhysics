@@ -33,4 +33,24 @@ inline Solution Solve(double X, double Down, double Upper, double Lower)
     return {Hip, Flex, Upper*std::sin(Hip)+Lower*std::sin(Hip-Flex),
         Upper*std::cos(Hip)+Lower*std::cos(Hip-Flex), true};
 }
+// Spatial model: roll the whole sagittal plane about the forward axis, preserving
+// a single knee hinge. Positive Roll points the downward leg toward +Side.
+struct SpatialSolution
+{
+    double Thigh = 0.0, Flex = 0.0, Roll = 0.0;
+    double AnkleX = 0.0, AnkleSide = 0.0, AnkleDown = 0.0;
+    bool Valid = false;
+};
+inline SpatialSolution SolveSpatial(double X, double Side, double Down, double Upper, double Lower)
+{
+    constexpr double MaxRoll = 25.0 * 3.14159265358979323846 / 180.0;
+    if (!std::isfinite(X) || !std::isfinite(Side) || !std::isfinite(Down)) return {};
+    const double Roll = std::clamp(std::atan2(Side, Down), -MaxRoll, MaxRoll);
+    const double AlongPlane = Down*std::cos(Roll) + Side*std::sin(Roll);
+    const Solution S = Solve(X, AlongPlane, Upper, Lower);
+    if (!S.Valid) return {};
+    return {S.Thigh, S.Flex, Roll, S.AnkleX, S.AnkleDown*std::sin(Roll),
+        S.AnkleDown*std::cos(Roll), true};
+}
+
 }
