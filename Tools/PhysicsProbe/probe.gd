@@ -336,6 +336,19 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
     c.step_starts+=1
     c.step_events.append([tick,side,"started"])
 
+# Same two-link sagittal target geometry as WPLegIK.h, in meters.
+func solve_leg_ik(x: float, down: float, upper: float, lower: float) -> Vector2:
+    var min_flex:=deg_to_rad(5.0)
+    var max_flex:=deg_to_rad(85.0)
+    var min_reach:=sqrt(upper*upper+lower*lower+2.0*upper*lower*cos(max_flex))
+    var max_reach:=sqrt(upper*upper+lower*lower+2.0*upper*lower*cos(min_flex))
+    var length:=Vector2(x,down).length()
+    var d:=clampf(length,min_reach,max_reach)
+    var flex:=acos(clampf((d*d-upper*upper-lower*lower)/(2.0*upper*lower),-1.0,1.0))
+    var offset:=atan2(lower*sin(flex),upper+lower*cos(flex))
+    var heading:=atan2(x,down) if length>0.00000001 else 0.0
+    return Vector2(clampf(heading+offset,-PI/4,PI/4),flex)
+
 func motors(c: Dictionary):
     var bodies: Dictionary=c.bodies
     var rests: Dictionary=c.rests
@@ -351,6 +364,16 @@ func motors(c: Dictionary):
     var g_r:=grounded(bodies.RFoot)
     if controller_profile in ["stepping","stepping_shift","stepping_load"]:
         plan_step(c,moving,g_l,g_r)
+    if controller_profile=="ik_gait" and moving and (g_l or g_r):
+        var alpha:=gait_speed/1.8 if moving else 0.0
+        for side in ["L","R"]:
+            var phase:=tick/120.0*7.0+(PI if side=="R" else 0.0)
+            var sw:=sin(phase)
+            var ik:=solve_leg_ik(0.18*alpha*sw,0.76-0.10*alpha*maxf(0.0,sw),0.39,0.38)
+            var blend:=clampf(alpha*3.0,0.0,1.0)
+            target[side+"Thigh"]=target[side+"Thigh"].slerp(Quaternion(Vector3(0,0,1),ik.x)*rests[side+"Thigh"],blend)
+            target[side+"Shin"]=target[side+"Shin"].slerp(Quaternion(Vector3(0,0,1),ik.x-ik.y)*rests[side+"Shin"],blend)
+            target[side+"Foot"]=rests[side+"Foot"]
     var gain_scale:=1.0 if g_l or g_r else 0.35
     for row in layout:
         if row.parent=="INDEX_NONE": continue
@@ -361,7 +384,7 @@ func motors(c: Dictionary):
         var kp:=18.0*motor_multiplier
         var kd:=sqrt(motor_multiplier)
         var limit:=18.0*motor_multiplier
-        if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load"]:
+        if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait"]:
             if row.id in ["SpineLower","SpineMid","Chest"]:
                 kp=45.0*motor_multiplier; kd=9.0; limit=45.0*motor_multiplier
             elif row.id in ["LThigh","RThigh","LShin","RShin","LFoot","RFoot"]:
@@ -380,7 +403,7 @@ func motors(c: Dictionary):
         pa.apply_torque(-tor)
     var pelvis: RigidBody3D=bodies.Pelvis
     if not (g_l or g_r) or pelvis.position.y<0.48: return
-    if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load"]:
+    if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load","ik_gait"]:
         # Explicit external upright assistance, active only on contact.
         var chest: RigidBody3D=bodies.Chest
         pelvis.apply_torque((70.0*error_rotation(rests.Pelvis,pelvis.basis.get_rotation_quaternion())-10.0*pelvis.angular_velocity).limit_length(65.0))
