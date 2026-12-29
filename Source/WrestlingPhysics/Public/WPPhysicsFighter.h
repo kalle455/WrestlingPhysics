@@ -47,6 +47,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawDebug = true;
     // Diagnostic only: estimated capture point, raycast support, no force changes.
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawCaptureDebug = false;
+    UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawKneeDebug = false;
     UPROPERTY(EditAnywhere, Category="Physics|Rig") TObjectPtr<USkeletalMesh> HumanoidMesh;
 private:
     enum Part : int32
