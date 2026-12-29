@@ -34,6 +34,8 @@ public:
     UPROPERTY(EditAnywhere, Category="Physics|Posture") bool bUsePostureProfile = true;
     UPROPERTY(EditAnywhere, Category="Physics|Posture", meta=(ClampMin="0.5", ClampMax="2.0"))
     float PostureMultiplier = 1.5f;
+    // Experimental sagittal IK target generator; disabled until Chaos tests pass.
+    UPROPERTY(EditAnywhere, Category="Physics|Locomotion") bool bUseLegIK = false;
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawDebug = true;
     UPROPERTY(EditAnywhere, Category="Physics|Rig") TObjectPtr<USkeletalMesh> HumanoidMesh;
 private:
