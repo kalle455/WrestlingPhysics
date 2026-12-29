@@ -102,3 +102,29 @@ Reproduktion: `godot --headless --path Tools/PhysicsProbe --script probe.gd --fi
 Die Tabelle verwendet gerundete Enddrift (bei den stabilen Fällen auch Maximaldrift). Der reine Kontakt- und Lastmodus stürzt; das verzögerte Startprofil reproduziert den alten ruhigen Stand, verbessert aber seine Positionsstabilität nicht. Beim Höhenmodus im 8-s-Stand: 16 von 1920 Fuß-Samples mit Höhe-positiv, jedoch ohne gemeldeten Bodenkontakt; keine umgekehrten Abweichungen. Mittlere gesamte vertikale Fußlast 935,8 N, plausibel für die nominale Masse von 96,5 kg bei 9,81 m/s². Kein Kontaktberichts-Limit erreicht. `settled` bei 30 s: Becken min. 0,779 m, Brustwinkel max. 27,6°, Drift max. 0,677 m, Gelenkanker-Abstand max. 0,87 cm. Das Stand-Gate bleibt wegen Drift nicht bestanden.
 
 Schrittprofile (8 s, Stoß im Stand 40 Ns, Bewegungsziel 1,8 m/s): height und contact und filtered und settled jeweils 1 von 2 geplanten Schritten im Bewegungsfall beendet, loaded 0 von 3. Alle Bewegungsfälle stürzten. Kein erfolgreicher Ausgleichsschritt im gestoßenen Stand. Je Konfiguration ein Lauf; alle gemessenen Körperwerte endlich. Keine Unreal-Änderung, keine Unreal-Tests. Weiterer Schwerpunkt: Lastverteilung und tatsächliche Kontaktpunkte für kontrollierte Gewichtsverlagerung verwenden, danach Gelenkziele und langsamen Gang verbessern. Für Chaos ist eine eigene Kontakt-Erfassung im Physikschritt erforderlich; kein ungeprüfter Transfer der Godot-API oder der Schwellenwerte.
+
+## Update 11 – sagittale Zwei-Gelenk-IK und begrenzte Ragdoll-Motorziele
+
+Produktiver C++-Entwurf: `WPLegIK.h` ist ein engine-unabhängiger analytischer Solver (Einheiten konsistent, in UE cm). Er begrenzt Kniebeugung auf 5–85° und Hüftwinkel auf ±45°; der projizierte Knöchelpunkt kann bei unerreichbaren Anfragen abweichen. Nominale Oberschenkel-/Unterschenkellänge 39/38 cm aus Gelenkankern; keine Skalierung der Knochen. `bUseLegIK` in AWPPhysicsFighter ist standardmäßig **false**. Bei aktiviertem Flag und Bewegungsinput, Bodennähe und nicht gefallenem Zustand werden sagittale IK-Winkel in die bestehenden rotationsbasierten PD-Motorziele eingeblendet. Fußziel ist nominal horizontal im Referenzrahmen; der Körper bleibt simuliert, keine Transform-Teleportation. Die alten Standziele bleiben unverändert. Kein echtes 3D-IK, kein Foot Locking und keine Integration in den lastabhängigen Schrittplaner aus Update 10. Die Fußbahn ist zunächst phasenbasiert; Bodenkontakt im UE-Code ist weiterhin eine Näherung. Die Grenzwerte sind experimentelle Designparameter, keine anatomische Norm.
+
+### Isolierter C++-Test (ausgeführt)
+```sh
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -I Source/WrestlingPhysics/Public Tools/LegIKTests/test_leg_ik.cpp -o /tmp/wp_ik_test && /tmp/wp_ik_test
+```
+6161 Zielpunkte, plus Randfälle (unerreichbar, ungültige Länge, NaN, Inf), bestanden. Maximaler numerischer Segmentlängenfehler 1,42e-14 cm. Geprüft werden Geometrie, Winkelgrenzen und Finite-Werte, nicht der Unreal-Adapter oder die Physik. UE-Kompilierung, Constraint-Vorzeichen, tatsächliche Gelenkrotationen und Boden-/Lastwechsel in Chaos müssen lokal separat geprüft werden.
+
+### Externe Godot-Diagnose (ausgeführt, 8 s, 120 Hz)
+```sh
+godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --audio-driver Dummy -- 1.5 posture 8 0 0 0.6 0.08 settled 25
+godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --audio-driver Dummy -- 1.5 ik_gait 8 0 0 0.6 0.08 settled 25
+godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --audio-driver Dummy -- 1.5 ik_gait 8 0 0 1.8 0.08 settled 25
+```
+`ik_gait` implementiert dieselbe geometrische Formel in GDScript (m) mit den vorhandenen begrenzten Drehmomenten. Koordinatensystem und Zeitbasis sind anders; keine Ausführung des UE-Adapters. Die erste Variante mit IK im Stand verschlechterte die Brustneigung auf 44,4°. Daher ist die finale Variante nur bei Bewegungsinput aktiv.
+
+| Profil | Stand Min. Becken | Stand Max. Brustwinkel | Gehversuch Min. Becken | Gehversuch Max. Brustwinkel | Gehversuch Max. Gelenkabstand |
+|---|---:|---:|---:|---:|---:|
+| Posture, 0,6 m/s | 0,853 m | 27,6° | 0,099 m | 89,8° | 0,73 cm |
+| IK, 0,6 m/s | 0,853 m | 27,6° | 0,100 m | 91,9° | 1,62 cm |
+| IK, 1,8 m/s | 0,853 m | 27,6° | 0,098 m | 92,8° | 0,75 cm |
+
+Alle drei Gehversuche stürzten. Je ein Lauf; alle gemessenen Körperwerte endlich. Kein Stand-/Geh-Gate bestanden (Standdrift 29,3 cm in 8 s). Die IK bleibt in UE deaktiviert und ist kein bewiesener Stabilitätsgewinn. Nächster Schritt: IK-Ziele aus dem tatsächlichen kontakt-/lastabhängigen Schrittplan statt nur aus einer periodischen Fußbahn erzeugen; anschließend Haltung und Standbeinreaktionskräfte testen. Unreal-Laufzeittests bleiben offen.
