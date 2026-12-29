@@ -34,3 +34,6 @@ Erste bestätigte Ausgleichslandung nach Stoß und erste bestätigte Landung im 
 
 ### Update 16 – Zwischenstand
 Kurzschrittprofil erreicht drei abwechselnde Landeposen in 8 s und sechs in 30 s; keine davon erfüllt die zusätzliche Abhebe-/Verschiebungsdiagnose. Auch die Landeposen aus Update 15 waren keine nachgewiesenen vollständigen Schritte. Direkter Abhebeversuch verschlechtert Stabilität. Fokus auf echte Entlastung und Fußhebung, danach Schrittfolge; sämtliche Unreal-Gates bleiben offen. Siehe PHYSICS_PROBE.md.
+
+### Update 17 – Zwischenstand
+Isolierte Gelenkkalibrierung mit fixiertem Becken: 75,8° Istkniebeugung bei 80° Ziel, 14,6 cm maximale Bodenfreiheit (vorher 8,0 cm). Freie Ganzkörperprofile bleiben instabil; keine bestätigten echten Gehschritte. Optionale Knie-Debugmessung für Chaos vorbereitet. Nutzerpriorität: Big Boot aus vollem Lauf; gemeinsamer Zustandsautomat für drei Laufangriffe vorbereitet, siehe RUNNING_MOVES.md. Erst Gate C/D und stabile Kontaktmessung, danach spielbare Move-Aktivierung.
