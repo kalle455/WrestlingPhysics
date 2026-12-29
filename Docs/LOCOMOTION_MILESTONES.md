@@ -25,3 +25,6 @@ Ziel: Ein eigenständiger, physikalisch simulierter Humanoid, der sich wie ein M
 - Testmatrizen bei 30/60/120 Render-fps mit festem Physikschritt bzw. Substepping vergleichen; feste Startpose und Bodenmaterial.
 - Loggen: COM, Beckenhöhe, Brustrotation, tatsächliche Fußkontakte, Kraft-/Drehmomentgrenzen, Abstand von Constraint-Ankern, Fußschlupf, Schrittfolge, Flug- und Landedauer. Grenzwerte zunächst auf dem eigenen Rig kalibrieren.
 - Godot-Diagnose dient nur als frühe Konzeptprüfung. Sie hat andere Gelenk-/Kontaktmechanik, vereinfachte Kontaktabschätzung und externe Hilfskräfte; Ergebnisse gelten nicht als UE-Tests.
+
+### Update 14 – Zwischenstand
+Optionale Standbeinregelung und Landedämpfung hinzugefügt; siehe PHYSICS_PROBE.md. Im unabhängigen 30-s-Test verbesserte sich die minimale Beckenhöhe von 0,169 auf 0,683 m, aber Brustneigung (59,9°) und Drift (0,658 m) verfehlen Gate A; keine bestätigten Landungen und keine erfolgreichen Gehschritte. Alle Unreal-Gates bleiben offen. Vor Freigabe des UE-Flags reale Kontakt-/Lastdaten, Einzelgelenke und Übergänge prüfen.
