@@ -169,3 +169,29 @@ Godot-Diagnose, je 8 s, 120 Hz, identische Startbedingungen; externe Becken-/Rum
 Der geometrische Restfehler ist nicht der reale Bahnfehler. Alle Gangversuche stürzten (min. Becken 0,099 m); kein Stand- oder Gang-Gate bestanden. Verbesserte geometrische Reichweite allein stabilisiert den Gang nicht. Nächste Priorität: Standbeinregelung, Fußkräfte, Landung und Schrittfreigabe anhand realer Kontakte; externe Hilfen erst bei stabileren Versuchen verringern.
 
 UE-C++-Kompilierung, Chaos-Laufzeit und Animations-Retargeting sind weiterhin **ungetestet**. Die Godot-Ergebnisse gelten nicht als Unreal-Abnahme.
+
+## Update 14 – Standbein und Landung (experimentell)
+
+Neues optionales Profil `stepping_stance`: Lastfreigabe weiterhin über sechs aufeinanderfolgende Messungen (mind. halbes Körpergewicht, konfigurierter Standbeinanteil); zusätzlich horizontaler Fangpunktabstand < 20 cm zum Standfuß. Nach Freigabe: räumliche Standbein-IK mit 15 % Zielblend und 1,5 cm zusätzlicher Streckreserve, Schwerpunktgeschwindigkeit statt Beckenvelocity für begrenzte externe Balancehilfe, reduzierte Vorwärtsgeschwindigkeit. Im letzten Drittel des Schwungs begrenzte vertikale, gleich/entgegengesetzte Fuß-Becken-Dämpfung (45 N/(m/s), max. 90 N). Landung benötigt vier aufeinanderfolgende Samples mit bestätigtem Kontakt, < 13 cm horizontalem Zielfehler und |v_y| < 0,35 m/s; max. 24 weitere Ticks Wartezeit. Keine Teleports; vorhandene externe Rumpf-/Beckenhilfen bleiben.
+
+Vergleich mit unverändertem `stepping_spatial_load`: Godot 4.8, 120 Hz, Motorfaktor 1,5, Geschwindigkeit 0,6 m/s, Schrittschwelle 0,08 m, Kontaktmodus settled, Lastgrenze 25 N, Lastanteil 60 %. 8 s mit Brustimpuls 40 Ns nach 2 s im Standfall; 30 s ohne diesen Impuls. Gehfall beginnt nach 1 s. Jeweils dieselben Einstellungen innerhalb eines Vergleichs.
+
+| Dauer / Profil | Stand: min. Becken | Stand: max. Brustneigung | Stand: max. Drift | Stand: bestätigte Landungen / gestartete Schritte | Gang: min. Becken | Gang: bestätigte Landungen / gestartete Schritte |
+|---|---:|---:|---:|---:|---:|---:|
+| 8 s Basis | 0,827 m | 30,4° | 0,309 m | 0/1 | 0,099 m | 0/2 |
+| 8 s neu | 0,829 m | 31,1° | 0,298 m | 0/1 | 0,099 m | 0/2 |
+| 30 s Basis | 0,169 m | 93,0° | 0,648 m | 0/9 | 0,099 m | 0/2 |
+| 30 s neu | 0,683 m | 59,9° | 0,658 m | 0/17 | 0,099 m | 0/2 |
+
+30-s-Neuprofil: 11 Lastfreigaben, 11 Landungsversuche, 133 Dämpfungsticks, 759 Standbein-IK-Ticks im Standfall, keine bestätigte Landung. Im Gangfall blockierten beide Transfer-Versuche; auch ein 50-%-Versuch über 8 s änderte das nicht. Alle gemessenen Körperwerte endlich. Keine Gates A–C bestanden. Stärkere dauerhaft aktive Standbein-IK (45 % und später 15 %) wurde verworfen, da die Figur im 8-s-Standtest stürzte. Die ausgewählte 15-%-Variante ist nur nach Schrittfreigabe aktiv.
+
+UE: `bUseStanceFeedback=false` als separater Opt-in-Prototyp bei einseitigem Raycast-Support: Standbein-IK, COM-Geschwindigkeitsfeedback und begrenzte paarweise Dämpfung des bodennahen abwärts bewegten freien Fußes. Raycast ist keine Messung der Normalkraft; Lastfreigabe und Landungsautomat aus dem Godot-Test sind **nicht** in Chaos integriert. Kein UE-Build/PIE ausgeführt. Lokale Tests: A/B mit/ohne Flag, Gelenkachsen, gegensinnige Kräfte, wirkliche Kontakte und Normalkräfte, Drift, Sturz und Wiederanlauf. Animation-Referenz und Standbeinfeedback zunächst separat testen.
+
+Portabler Test:
+```sh
+g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -I Source/WrestlingPhysics/Public Tools/LegIKTests/test_stance_control.cpp -o /tmp/wp_stance_test
+/tmp/wp_stance_test
+```
+120.801 Dämpfungssamples plus Grenzfälle bestanden; Kraftgrenzen, Dissipation relativer Bewegungsenergie und Freigabegrenzen geprüft. Die C++-Transferfunktion ist eine vorbereitete reine Berechnung, noch ohne UE-Messadapter. Die Godot-Version bildet ihre Freigabebedingungen separat ab.
+
+Nächster Fokus: Ursache der blockierten Lastfreigabe isolieren (Fangpunkt und Standfußausrichtung separat aufzeichnen), kontrollierte Doppelstützphase und verlässliche Landungen vor fortlaufendem Gehen. 
