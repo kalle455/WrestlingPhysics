@@ -28,3 +28,6 @@ Ziel: Ein eigenständiger, physikalisch simulierter Humanoid, der sich wie ein M
 
 ### Update 14 – Zwischenstand
 Optionale Standbeinregelung und Landedämpfung hinzugefügt; siehe PHYSICS_PROBE.md. Im unabhängigen 30-s-Test verbesserte sich die minimale Beckenhöhe von 0,169 auf 0,683 m, aber Brustneigung (59,9°) und Drift (0,658 m) verfehlen Gate A; keine bestätigten Landungen und keine erfolgreichen Gehschritte. Alle Unreal-Gates bleiben offen. Vor Freigabe des UE-Flags reale Kontakt-/Lastdaten, Einzelgelenke und Übergänge prüfen.
+
+### Update 15 – Zwischenstand
+Erste bestätigte Ausgleichslandung nach Stoß und erste bestätigte Landung im sehr langsamen Gehversuch (0,15 m/s Sollwert, 55 % Lastanteil) in Godot; nachfolgende Schritte scheitern, 30-s-Gehfall stürzt. Keine Unreal-Gates erreicht. Transfer-Filter als getestete C++-Vorbereitung und optionaler UE-Debug-Fangpunkt vorhanden; Chaos-Kontaktadapter und eigentliche Motorsteuerung weiterhin offen. Details: PHYSICS_PROBE.md.
