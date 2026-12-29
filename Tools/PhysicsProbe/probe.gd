@@ -224,7 +224,8 @@ func flat(a: Vector3) -> Vector3:
 func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
     var b: Dictionary=c.bodies
     var pelvis: RigidBody3D=b.Pelvis
-    var shift_profile:=controller_profile=="stepping_shift"
+    var shift_profile:=controller_profile in ["stepping_shift","stepping_load"]
+    var load_profile:=controller_profile=="stepping_load"
     var com:=Vector3.ZERO
     var com_v:=Vector3.ZERO
     var mass:=0.0
@@ -250,6 +251,23 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
     if c.swing!="":
         var swing: RigidBody3D=b[c.swing]
         var stance_grounded: bool=g_r if c.swing=="LFoot" else g_l
+        if load_profile and c.swing_tick==0:
+            var stance: ContactFoot=b.RFoot if c.swing=="LFoot" else b.LFoot
+            var free_foot: ContactFoot=swing as ContactFoot
+            var total:=stance.vertical_load_n+free_foot.vertical_load_n
+            var ready:=stance.ready_sample and free_foot.ready_sample and stance.floor_contacts>0 and total>=0.5*mass*9.81 and stance.vertical_load_n>=0.8*total
+            c.transfer_ticks=c.transfer_ticks+1 if ready else 0
+            if c.transfer_ticks>=6:
+                c.swing_start=swing.position
+                c.swing_tick=tick
+                c.shift_until=tick
+                c.step_events.append([tick,c.swing,"load_ready"])
+            elif tick>=c.shift_until:
+                c.step_aborts+=1
+                c.step_events.append([tick,c.swing,"load_timeout"])
+                c.swing=""
+                c.cooldown=tick+18
+            return
         if shift_profile and tick<c.shift_until:
             if not stance_grounded:
                 c.step_aborts+=1
@@ -311,8 +329,9 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
     c.swing=side
     c.swing_start=foot.position
     c.swing_target=wish
-    c.swing_tick=tick
-    c.shift_until=tick+22 if shift_profile else tick
+    c.swing_tick=0 if load_profile else tick
+    c.transfer_ticks=0
+    c.shift_until=tick+72 if load_profile else (tick+22 if shift_profile else tick)
     c.lost_contact=0
     c.step_starts+=1
     c.step_events.append([tick,side,"started"])
@@ -321,7 +340,7 @@ func motors(c: Dictionary):
     var bodies: Dictionary=c.bodies
     var rests: Dictionary=c.rests
     var moving: bool=c.mode==2 and tick>=120
-    var wave: float=sin(tick/120.0*7.0) if moving and controller_profile not in ["stepping","stepping_shift"] else 0.0
+    var wave: float=sin(tick/120.0*7.0) if moving and controller_profile not in ["stepping","stepping_shift","stepping_load"] else 0.0
     var target: Dictionary=rests.duplicate()
     for key in ["LThigh","RThigh","LShin","RShin"]:
         var sign_value: float=1.0 if key.begins_with("L") else -1.0
@@ -330,7 +349,7 @@ func motors(c: Dictionary):
         target[key]=Quaternion(Vector3(0,0,1),angle)*rests[key]
     var g_l:=grounded(bodies.LFoot)
     var g_r:=grounded(bodies.RFoot)
-    if controller_profile in ["stepping","stepping_shift"]:
+    if controller_profile in ["stepping","stepping_shift","stepping_load"]:
         plan_step(c,moving,g_l,g_r)
     var gain_scale:=1.0 if g_l or g_r else 0.35
     for row in layout:
@@ -342,14 +361,14 @@ func motors(c: Dictionary):
         var kp:=18.0*motor_multiplier
         var kd:=sqrt(motor_multiplier)
         var limit:=18.0*motor_multiplier
-        if controller_profile in ["posture","anchored","stepping","stepping_shift"]:
+        if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load"]:
             if row.id in ["SpineLower","SpineMid","Chest"]:
                 kp=45.0*motor_multiplier; kd=9.0; limit=45.0*motor_multiplier
             elif row.id in ["LThigh","RThigh","LShin","RShin","LFoot","RFoot"]:
                 kp=40.0*motor_multiplier; kd=7.0; limit=45.0*motor_multiplier
             else:
                 kp=22.0; kd=4.0; limit=18.0
-        if controller_profile in ["stepping","stepping_shift"] and c.swing!="" and tick>=c.shift_until and row.id.begins_with(c.swing.left(1)) and row.id in ["LThigh","RThigh","LShin","RShin","LFoot","RFoot"]:
+        if controller_profile in ["stepping","stepping_shift","stepping_load"] and c.swing!="" and tick>=c.shift_until and row.id.begins_with(c.swing.left(1)) and row.id in ["LThigh","RThigh","LShin","RShin","LFoot","RFoot"]:
             kp*=0.35
             kd*=0.65
         var tor: Vector3=(kp*err-kd*(ch.angular_velocity-pa.angular_velocity))*row.gain*gain_scale
@@ -361,7 +380,7 @@ func motors(c: Dictionary):
         pa.apply_torque(-tor)
     var pelvis: RigidBody3D=bodies.Pelvis
     if not (g_l or g_r) or pelvis.position.y<0.48: return
-    if controller_profile in ["posture","anchored","stepping","stepping_shift"]:
+    if controller_profile in ["posture","anchored","stepping","stepping_shift","stepping_load"]:
         # Explicit external upright assistance, active only on contact.
         var chest: RigidBody3D=bodies.Chest
         pelvis.apply_torque((70.0*error_rotation(rests.Pelvis,pelvis.basis.get_rotation_quaternion())-10.0*pelvis.angular_velocity).limit_length(65.0))
@@ -377,19 +396,19 @@ func motors(c: Dictionary):
     var support: Vector3=bodies.LFoot.position if g_l else bodies.RFoot.position
     if g_l and g_r:
         support=Geometry3D.get_closest_point_to_segment(Vector3(com.x,support.y,com.z),bodies.LFoot.position,bodies.RFoot.position)
-    if controller_profile=="stepping_shift" and c.swing!="":
+    if controller_profile in ["stepping_shift","stepping_load"] and c.swing!="":
         support=bodies.RFoot.position if c.swing=="LFoot" else bodies.LFoot.position
     var offset:=support-com
     offset.y=0
     var velocity:=pelvis.linear_velocity
     velocity.y=0
     var desired:=Vector3(gait_speed,0,0) if moving else Vector3.ZERO
-    if controller_profile=="stepping_shift":
+    if controller_profile in ["stepping_shift","stepping_load"]:
         desired*=clampf((tick-120)/90.0,0.0,1.0) if moving else 0.0
         if c.swing!="" and tick<c.shift_until:
             desired=Vector3.ZERO
     var force: Vector3=(desired-velocity)*650.0+offset.limit_length(.35)*(650.0 if moving else 1800.0)
-    if controller_profile=="stepping_shift" and c.swing!="":
+    if controller_profile in ["stepping_shift","stepping_load"] and c.swing!="":
         force=(desired-velocity)*400.0+offset.limit_length(0.35)*1700.0
     if controller_profile=="anchored" and not moving:
         var anchor_error: Vector3=c.origin-pelvis.position
