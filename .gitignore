@@ -1,0 +1,9 @@
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/.vs/
+*.sln
+*.VC.db
+*.user
+.DS_Store

@@ -1,0 +1,247 @@
+// EXPERIMENTAL: runtime assembly and gains require local Chaos testing.
+#include "WPPhysicsFighter.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/InputComponent.h"
+#include "Components/SceneComponent.h"
+#include "PhysicsEngine/PhysicsConstraintComponent.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
+#include "InputCoreTypes.h"
+
+const AWPPhysicsFighter::FPartDesc AWPPhysicsFighter::Specs[Count] = {
+    {TEXT("Pelvis"), {0,0,95}, {0,0,90}, 12, 21, 14, INDEX_NONE, {}, 0,0,0},
+    {TEXT("Chest"), {0,0,129}, {}, 17, 26, 22, Pelvis, {0,0,108}, 30,30,30},
+    {TEXT("Head"), {0,0,164}, {}, 10, 12, 5, Chest, {0,0,152}, 35,35,45},
+    {TEXT("Arm_L"), {0,-29,127}, {0,0,-18}, 7, 17, 4, Chest, {0,-20,141}, 80,80,65},
+    {TEXT("Forearm_L"), {0,-35,96}, {}, 6, 16, 3, LUpperArm, {0,-34,112}, 30,70,30},
+    {TEXT("Arm_R"), {0,29,127}, {0,0,18}, 7, 17, 4, Chest, {0,20,141}, 80,80,65},
+    {TEXT("Forearm_R"), {0,35,96}, {}, 6, 16, 3, RUpperArm, {0,34,112}, 30,70,30},
+    {TEXT("Thigh_L"), {0,-12,73}, {}, 9, 21, 10, Pelvis, {0,-12,92}, 55,55,35},
+    {TEXT("Shin_L"), {0,-12,34}, {}, 7, 20, 6, LThigh, {0,-12,53}, 20,65,20},
+    {TEXT("Foot_L"), {7,-12,9}, {90,0,0}, 7, 15, 2, LShin, {0,-12,15}, 35,35,20},
+    {TEXT("Thigh_R"), {0,12,73}, {}, 9, 21, 10, Pelvis, {0,12,92}, 55,55,35},
+    {TEXT("Shin_R"), {0,12,34}, {}, 7, 20, 6, RThigh, {0,12,53}, 20,65,20},
+    {TEXT("Foot_R"), {7,12,9}, {90,0,0}, 7, 15, 2, RShin, {0,12,15}, 35,35,20}
+};
+
+namespace {
+FVector ClampMagnitude(const FVector& V, float Max)
+{
+    return V.GetClampedToMaxSize(FMath::Max(0.f, Max));
+}
+// Shortest rotation error, expressed in world-space radians.
+FVector RotationError(FQuat Desired, FQuat Actual)
+{
+    FQuat Q = Desired * Actual.Inverse();
+    Q.Normalize();
+    if (Q.W < 0.f) Q = FQuat(-Q.X,-Q.Y,-Q.Z,-Q.W);
+    FVector Axis; double Angle;
+    Q.ToAxisAndAngle(Axis, Angle);
+    return FMath::IsNearlyZero(Angle) ? FVector::ZeroVector : Axis * Angle;
+}
+}
+
+AWPPhysicsFighter::AWPPhysicsFighter()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    PrimaryActorTick.TickGroup = TG_PrePhysics;
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
+    Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+    Camera->SetupAttachment(RootComponent);
+}
+void AWPPhysicsFighter::BeginPlay()
+{
+    Super::BeginPlay();
+    SpawnOrigin = GetActorLocation();
+    FacingYaw = GetActorRotation().Yaw;
+    BuildBody();
+    BuildJoints();
+    UpdateCamera();
+}
+void AWPPhysicsFighter::BuildBody()
+{
+    for (int32 I=0; I<Count; ++I)
+    {
+        const auto& S = Specs[I];
+        auto* B = NewObject<UCapsuleComponent>(this, S.Name);
+        AddInstanceComponent(B);
+        B->SetCapsuleSize(S.Radius, S.HalfHeight);
+        B->SetMobility(EComponentMobility::Movable);
+        B->SetCollisionProfileName(TEXT("PhysicsActor"));
+        B->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+        B->SetLinearDamping(0.35f);
+        B->SetAngularDamping(1.0f);
+        B->RegisterComponent();
+        B->SetWorldLocationAndRotation(GetActorTransform().TransformPosition(S.Center),
+            GetActorQuat() * S.Rotation.Quaternion());
+        B->SetSimulatePhysics(true);
+        B->SetMassOverrideInKg(NAME_None, S.Mass, true);
+        Bodies.Add(B);
+    }
+}
+void AWPPhysicsFighter::BuildJoints()
+{
+    for (int32 I=1; I<Count; ++I)
+    {
+        const auto& S = Specs[I];
+        auto* J = NewObject<UPhysicsConstraintComponent>(this);
+        AddInstanceComponent(J);
+        J->RegisterComponent();
+        J->SetWorldLocationAndRotation(GetActorTransform().TransformPosition(S.Anchor),
+            GetActorRotation());
+        J->SetDisableCollision(true);
+        J->SetLinearXLimit(LCM_Locked, 0);
+        J->SetLinearYLimit(LCM_Locked, 0);
+        J->SetLinearZLimit(LCM_Locked, 0);
+        J->SetAngularSwing1Limit(ACM_Limited, S.Swing1);
+        J->SetAngularSwing2Limit(ACM_Limited, S.Swing2);
+        J->SetAngularTwistLimit(ACM_Limited, S.Twist);
+        J->SetConstrainedComponents(Bodies[S.Parent], NAME_None, Bodies[I], NAME_None);
+        Joints.Add(J);
+    }
+}
+bool AWPPhysicsFighter::FootGrounded(int32 Index) const
+{
+    FHitResult Hit;
+    const FVector P = Bodies[Index]->GetComponentLocation();
+    FCollisionQueryParams Params(SCENE_QUERY_STAT_ONLY(WPFootProbe), false, this);
+    return GetWorld()->LineTraceSingleByObjectType(Hit, P, P-FVector(0,0,20),
+        FCollisionObjectQueryParams(ECC_WorldStatic), Params) && Hit.ImpactNormal.Z > 0.6f;
+}
+FVector AWPPhysicsFighter::CenterOfMass() const
+{
+    FVector Sum = FVector::ZeroVector; float Mass=0.f;
+    for (const auto& Body : Bodies)
+    {
+        auto* B = Body.Get();
+        const float M = B->GetMass();
+        Sum += B->GetCenterOfMass()*M; Mass+=M;
+    }
+    return Mass > 0.f ? Sum/Mass : FVector::ZeroVector;
+}
+FVector AWPPhysicsFighter::GetPelvisPosition() const
+{
+    return Bodies.IsValidIndex(Pelvis) ? Bodies[Pelvis]->GetComponentLocation() : GetActorLocation();
+}
+void AWPPhysicsFighter::UpdateMuscles(float Dt, bool bGrounded)
+{
+    const FVector DesiredDir(MoveIntent.X, MoveIntent.Y, 0);
+    const float SpeedAlpha = FMath::Clamp(DesiredDir.Size(),0.f,1.f);
+    if (SpeedAlpha > .12f)
+        FacingYaw = FMath::FixedTurn(FacingYaw, DesiredDir.Rotation().Yaw, 150.f*Dt);
+    GaitPhase = FMath::Fmod(GaitPhase + Dt*(4.f+3.f*SpeedAlpha), 2.f*PI);
+    const FQuat Facing = FRotator(0,FacingYaw,0).Quaternion();
+    const float Wave = FMath::Sin(GaitPhase)*SpeedAlpha;
+    FQuat Target[Count];
+    for (int32 I=0; I<Count; ++I)
+    {
+        FRotator Pose = Specs[I].Rotation;
+        switch(I)
+        {
+            case LThigh: Pose.Pitch += 22.f*Wave; break;
+            case RThigh: Pose.Pitch -= 22.f*Wave; break;
+            case LShin: Pose.Pitch -= 25.f*FMath::Max(0.f,-Wave); break;
+            case RShin: Pose.Pitch -= 25.f*FMath::Max(0.f,Wave); break;
+            case LUpperArm: Pose.Pitch -= 15.f*Wave; break;
+            case RUpperArm: Pose.Pitch += 15.f*Wave; break;
+            default: break;
+        }
+        Target[I] = Facing * Pose.Quaternion();
+    }
+    // Internal joint motor: equal and opposite torques, not transform snapping.
+    const float Scale = bFallen ? 0.15f : (bGrounded ? 1.f : 0.35f);
+    for (int32 I=1; I<Count; ++I)
+    {
+        auto* Child = Bodies[I].Get();
+        auto* Parent = Bodies[Specs[I].Parent].Get();
+        const FQuat Wanted = Parent->GetComponentQuat() * Target[Specs[I].Parent].Inverse() * Target[I];
+        const FVector Error = RotationError(Wanted, Child->GetComponentQuat());
+        const FVector RelOmega = Child->GetPhysicsAngularVelocityInRadians()-Parent->GetPhysicsAngularVelocityInRadians();
+        const FVector Torque = ClampMagnitude(Scale*(MuscleStiffness*Error-MuscleDamping*RelOmega), MaxJointTorque);
+        Child->AddTorqueInRadians(Torque);
+        Parent->AddTorqueInRadians(-Torque);
+    }
+    if (!bGrounded || bFallen) return;
+    auto* P = Bodies[Pelvis].Get();
+    // External, bounded balance assist: deliberately not a foot-only locomotion solver.
+    const FVector OrientError = RotationError(Target[Pelvis], P->GetComponentQuat());
+    P->AddTorqueInRadians(ClampMagnitude(Scale*(MuscleStiffness*OrientError-MuscleDamping*P->GetPhysicsAngularVelocityInRadians()), MaxJointTorque));
+    const FVector Support = (Bodies[LFoot]->GetComponentLocation()+Bodies[RFoot]->GetComponentLocation())*.5f;
+    FVector Offset = Support-CenterOfMass(); Offset.Z = 0;
+    const FVector V = P->GetPhysicsLinearVelocity();
+    FVector Force = (DesiredDir.GetClampedToMaxSize(1.f)*MaxSpeed-FVector(V.X,V.Y,0))*650.f
+        + ClampMagnitude(Offset,35.f)*1800.f;
+    P->AddForce(ClampMagnitude(Force, 65000.f));
+}
+void AWPPhysicsFighter::Tick(float Dt)
+{
+    Super::Tick(Dt);
+    if (Bodies.Num()!=Count) return;
+    const bool Grounded=FootGrounded(LFoot)||FootGrounded(RFoot);
+    const float PelvisHeight=GetPelvisPosition().Z-SpawnOrigin.Z;
+    if (PelvisHeight < 48.f) bFallen=true;
+    if (!bLimp) UpdateMuscles(FMath::Min(Dt,.05f), Grounded);
+    UpdateCamera();
+    if (bDrawDebug)
+    {
+        const FColor Color=bLimp?FColor::Red:(bFallen?FColor::Orange:FColor::Cyan);
+        for (int32 I=0; I<Count; ++I)
+        {
+            auto* B=Bodies[I].Get();
+            DrawDebugCapsule(GetWorld(), B->GetComponentLocation(), Specs[I].HalfHeight,
+                Specs[I].Radius, B->GetComponentQuat(), Color, false, -1, 0, 1.5f);
+        }
+        DrawDebugSphere(GetWorld(), CenterOfMass(), 5.f, 12, FColor::Yellow, false, -1);
+        for (int32 I=1; I<Count; ++I)
+        {
+            const auto& S=Specs[I];
+            const FVector LocalAnchor=Specs[S.Parent].Rotation.Quaternion().UnrotateVector(S.Anchor-Specs[S.Parent].Center);
+            const FVector Anchor=Bodies[S.Parent]->GetComponentTransform().TransformPosition(LocalAnchor);
+            DrawDebugPoint(GetWorld(), Anchor, 6.f, FColor::Green, false, -1);
+        }
+    }
+}
+void AWPPhysicsFighter::UpdateCamera()
+{
+    const FVector Focus = GetPelvisPosition()+FVector(0,0,25);
+    Camera->SetWorldLocation(Focus+FVector(-330,-430,240));
+    Camera->SetWorldRotation((Focus-Camera->GetComponentLocation()).Rotation());
+}
+void AWPPhysicsFighter::SetMoveIntent(const FVector2D& Intent)
+{
+    MoveIntent=Intent.SizeSquared()>1.f ? Intent.GetSafeNormal() : Intent;
+}
+void AWPPhysicsFighter::MoveForward(float Value) { MoveIntent.X=Value; }
+void AWPPhysicsFighter::MoveRight(float Value) { MoveIntent.Y=Value; }
+void AWPPhysicsFighter::ToggleLimp() { bLimp=!bLimp; }
+void AWPPhysicsFighter::ApplyTestImpulse(const FVector& Impulse)
+{
+    if (Bodies.IsValidIndex(Chest)) Bodies[Chest]->AddImpulse(Impulse);
+}
+void AWPPhysicsFighter::OnImpact() { ApplyTestImpulse(FVector(0,6500,1800)); }
+void AWPPhysicsFighter::OnReset() { ResetAt(SpawnOrigin); }
+void AWPPhysicsFighter::ResetAt(const FVector& Position)
+{
+    // Teleport all bodies as a single reset operation; never used in locomotion.
+    SpawnOrigin=Position; bFallen=false; bLimp=false; GaitPhase=0; MoveIntent=FVector2D::ZeroVector;
+    FacingYaw=GetActorRotation().Yaw;
+    for (int32 I=0; I<Bodies.Num(); ++I)
+    {
+        auto* B=Bodies[I].Get();
+        B->SetWorldLocationAndRotation(Position+GetActorQuat().RotateVector(Specs[I].Center),
+            GetActorQuat()*Specs[I].Rotation.Quaternion(), false, nullptr, ETeleportType::ResetPhysics);
+        B->SetPhysicsLinearVelocity(FVector::ZeroVector);
+        B->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector);
+        B->WakeAllRigidBodies();
+    }
+}
+void AWPPhysicsFighter::SetupPlayerInputComponent(UInputComponent* Input)
+{
+    Super::SetupPlayerInputComponent(Input);
+    Input->BindAxis("MoveForward",this,&AWPPhysicsFighter::MoveForward);
+    Input->BindAxis("MoveRight",this,&AWPPhysicsFighter::MoveRight);
+    Input->BindAction("ToggleLimp",IE_Pressed,this,&AWPPhysicsFighter::ToggleLimp);
+    Input->BindAction("Impact",IE_Pressed,this,&AWPPhysicsFighter::OnImpact);
+    Input->BindAction("Reset",IE_Pressed,this,&AWPPhysicsFighter::OnReset);
+}

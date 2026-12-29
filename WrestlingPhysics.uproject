@@ -1,0 +1,7 @@
+{
+  "FileVersion": 3,
+  "EngineAssociation": "5.5",
+  "Category": "Games",
+  "Description": "Original physics-first wrestling prototype",
+  "Modules": [{"Name":"WrestlingPhysics","Type":"Runtime","LoadingPhase":"Default"}]
+}

@@ -1,0 +1,27 @@
+# Lokale Tests — Status NICHT AUSGEFÜHRT
+
+Keine Unreal-Installation im Erstellungsumfeld; kein UnrealBuildTool, UHT, PIE oder Chaos-Test ausgeführt. Alle Kriterien sind Vorschläge und noch nicht bestanden. Die lokale UE-Version, CPU und Gamepad-Treiber notieren.
+
+| ID | Test | Ziel / Abnahmekriterium | Status |
+|---|---|---|---|
+| B01 | Development Editor Win64 bauen | UHT/UBT ohne Fehler, alle Module laden | Offen |
+| B02 | Neues leeres Level, PIE | Eine Testfläche, zwei Körper mit je 13 Bodies + 12 Constraints, Spieler besitzt erste Figur | Offen |
+| P01 | Schlaff mit R, 10 s | Körper fällt unter Schwerkraft; Gelenke bleiben verbunden, keine NaN/Explosion | Offen |
+| P02 | Ruhestand 30 s, 5 Wiederholungen | Kein Sturz ohne Impuls, keine sichtbaren unphysikalischen Schwingungen | Offen |
+| P03 | Kleine, mittlere, große Impulse in verschiedene Richtungen | Kleine Impulse abfangen, bei großen dynamisch stürzen; keine Teleports | Offen |
+| P04 | Gelenke bei Beugung/Rotation | Grenzen sichtbar, kein Durchschlagen, Knie/Arme anatomisch plausibel | Offen |
+| P05 | Laufversuch 5 m und Halt | Bewegung ohne Teleport; Fußkontakt plausibel, kein dauerhaftes Gleiten | Offen |
+| P06 | Zusammenstoß der beiden Figuren | Beide reagieren ohne Durchdringen oder Instabilität | Offen |
+| P07 | Reset in Ruhe und nach Sturz, 10 Wiederholungen | Keine Constraint-Streckung, korrekte Startposition und Geschwindigkeit | Offen |
+| P08 | 30/60/120 FPS | Gleiche qualitative Reaktion, Abweichungen protokollieren | Offen |
+| P09 | Keyboard und Xbox/DualSense (falls erkannt) | Aktionen einmal pro Tastendruck; korrekte Achsen und Totzone | Offen |
+| P10 | 10 Minuten Dauerlauf | Kein NaN, Absturz oder unbeschränkt wachsender Speicher/Impuls | Offen |
+
+## Messprotokoll
+- UE-Version, Commit-SHA, Hardware, FPS, Substep-Konfiguration.
+- Pro Versuch: Startpose, Impuls, Position/Winkel, beobachtete Kontaktzustände.
+- P02: Zeit bis Sturz, horizontale COM-Abweichung (Ziel < 15 cm), sichtbare Schwingung.
+- P05: Strecke, Zeit, Schrittfrequenz, Fußgleiten.
+- Bei Fehler: Log und Screenshot/Video sichern, nur einen Parameter pro Versuch ändern.
+
+Wichtig: Ein nicht bestandener P01/P02 blockiert jede Entwicklung von Wrestling-Moves. P05 ist ein Entwicklungsziel; die aktuelle externe Beckenhilfe garantiert keinen stabilen Gang.

@@ -1,0 +1,64 @@
+// EXPERIMENTAL: not compiled or run with Unreal Engine.
+#pragma once
+#include "CoreMinimal.h"
+#include "GameFramework/Pawn.h"
+#include "WPPhysicsFighter.generated.h"
+
+class UCapsuleComponent;
+class UPhysicsConstraintComponent;
+class UCameraComponent;
+
+UCLASS()
+class WRESTLINGPHYSICS_API AWPPhysicsFighter : public APawn
+{
+    GENERATED_BODY()
+public:
+    AWPPhysicsFighter();
+    virtual void BeginPlay() override;
+    virtual void Tick(float DeltaSeconds) override;
+    virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+    void SetMoveIntent(const FVector2D& Intent);
+    void ToggleLimp();
+    void ApplyTestImpulse(const FVector& Impulse);
+    FVector GetPelvisPosition() const;
+    void ResetAt(const FVector& Position);
+
+    UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MuscleStiffness = 180000.f;
+    UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MuscleDamping = 10000.f;
+    UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MaxJointTorque = 180000.f;
+    UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MaxSpeed = 180.f;
+    UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawDebug = true;
+private:
+    enum Part : int32 { Pelvis, Chest, Head, LUpperArm, LForearm, RUpperArm, RForearm,
+        LThigh, LShin, LFoot, RThigh, RShin, RFoot, Count };
+    struct FPartDesc
+    {
+        FName Name;
+        FVector Center;
+        FRotator Rotation;
+        float Radius, HalfHeight, Mass;
+        int32 Parent;
+        FVector Anchor;
+        float Swing1, Swing2, Twist;
+    };
+    static const FPartDesc Specs[Count];
+    UPROPERTY() TArray<TObjectPtr<UCapsuleComponent>> Bodies;
+    UPROPERTY() TArray<TObjectPtr<UPhysicsConstraintComponent>> Joints;
+    UPROPERTY() TObjectPtr<UCameraComponent> Camera;
+    FVector2D MoveIntent = FVector2D::ZeroVector;
+    float FacingYaw = 0.f;
+    float GaitPhase = 0.f;
+    bool bLimp = false;
+    bool bFallen = false;
+    FVector SpawnOrigin = FVector::ZeroVector;
+    void BuildBody();
+    void BuildJoints();
+    void UpdateMuscles(float DeltaSeconds, bool bGrounded);
+    bool FootGrounded(int32 Index) const;
+    FVector CenterOfMass() const;
+    void UpdateCamera();
+    void MoveForward(float Value);
+    void MoveRight(float Value);
+    void OnReset();
+    void OnImpact();
+};
