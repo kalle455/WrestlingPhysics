@@ -25,6 +25,10 @@ public:
     void ApplyTestImpulse(const FVector& Impulse);
     FVector GetPelvisPosition() const;
     void ResetAt(const FVector& Position);
+    // Game-thread input from a future calibrated animation adapter; names are physics bodies,
+    // rotations are parent-body-relative (not raw skeleton bone transforms).
+    void SetAnimationJointTargets(const TMap<FName, FQuat>& Targets, float Weight);
+    void ClearAnimationJointTargets();
 
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MuscleStiffness = 180000.f;
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MuscleDamping = 10000.f;
@@ -36,6 +40,8 @@ public:
     float PostureMultiplier = 1.5f;
     // Experimental sagittal IK target generator; disabled until Chaos tests pass.
     UPROPERTY(EditAnywhere, Category="Physics|Locomotion") bool bUseLegIK = false;
+    UPROPERTY(EditAnywhere, Category="Physics|Locomotion") bool bUseSpatialLegIK = false;
+    UPROPERTY(EditAnywhere, Category="Physics|Locomotion") bool bUseAnimationReference = false;
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawDebug = true;
     UPROPERTY(EditAnywhere, Category="Physics|Rig") TObjectPtr<USkeletalMesh> HumanoidMesh;
 private:
@@ -63,6 +69,9 @@ private:
     UPROPERTY() TObjectPtr<UCameraComponent> Camera;
     UPROPERTY() TObjectPtr<UPoseableMeshComponent> PoseMesh;
     UPROPERTY() TObjectPtr<UWPPhysicsRigBridge> RigBridge;
+    TMap<FName, FQuat> AnimationJointTargets;
+    float AnimationReferenceWeight = 0.f;
+    float AnimationReferenceAge = 1.f;
     FVector2D MoveIntent = FVector2D::ZeroVector;
     float FacingYaw = 0.f;
     float GaitPhase = 0.f;
