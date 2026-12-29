@@ -49,3 +49,6 @@ cd WrestlingPhysics
 ```
 
 Danach die Anleitung unter „Lokaler Start“ ausführen. Das Repository ist zum Zeitpunkt des ersten Prototyps öffentlich.
+
+## Humanoides Rig
+Ein originales, 74-knochiges humanoides Skelett mit segmentierter Proxy-Haut steht als FBX und reproduzierbarer Blender-Generator unter Art/Rig und Tools bereit. Der Blender-Rückimport ist geprüft; UE-Import, Physics Asset und Bindung an die aktiven Physikmotoren bleiben offen. Siehe Docs/HUMANOID_RIG.md.

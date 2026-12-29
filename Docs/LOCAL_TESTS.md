@@ -31,3 +31,8 @@ Keine Unreal-Installation im Erstellungsumfeld; kein UnrealBuildTool, UHT, PIE o
 - Bei Fehler: Log und Screenshot/Video sichern, nur einen Parameter pro Versuch ändern.
 
 Wichtig: Ein nicht bestandener P01/P02 blockiert jede Entwicklung von Wrestling-Moves. P05 ist ein Entwicklungsziel; die aktuelle externe Beckenhilfe garantiert keinen stabilen Gang.
+
+## Humanoider Rig-Entwurf
+- Blender 4.3.2: Erzeugung und FBX-Rückimport bestanden (74 Bones, 73 Vertex Groups).
+- UE5 FBX-Import, Ausrichtung, Maßstab, Skeleton Tree und Physics Asset: offen.
+- Kopplung der Skeletal-Mesh-Körper an die Active-Ragdoll-Regelung: offen.
