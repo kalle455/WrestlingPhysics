@@ -150,3 +150,22 @@ Alle folgenden Läufe: 8 s, 120 Hz, 40 Ns Stoß im Stand nach 2 s, Gehziel 0,6 m
 | stepping_load 60 % | 0/1 | 0/2 | 1 | 0 | – | 0,77 cm |
 
 Alle sieben Gangversuche stürzten (min. Becken ca. 0,099 m); keine Fortbewegungs-Gates bestanden. Im Stand blieben die Figuren aufrecht (min. Becken 0,830–0,846 m), doch kein Ausgleichsschritt konnte vollständig abgeschlossen werden. Alle gemessenen Körperwerte endlich. Bei 80/70 % erreichte der Standbeinanteil kurzzeitig 100 %, aber keine sechs aufeinanderfolgenden gültigen Samples. Bei 60 % wurde in Stand- und Bewegungsfall je ein Schwung ausgelöst; keine Landung. Im zeitgesteuerten IK-Lauf wurde der erste rechte Schritt abgeschlossen und vier linke Versuche folgten, bis zum Sturz. Der seitliche maximale Zielversatz im Beckenrahmen beträgt 25,9 cm (Zeit) bzw. 46,4 cm (60 %-Last). Sagittale IK kann diese seitliche Aufgabe nicht lösen. Keine neuen UE-C++-Änderungen in diesem Update; `bUseLegIK` bleibt deaktiviert. Nächstes Experiment: räumliche Zwei-Gelenk-IK mit Knieführung, seitlicher Reichweitengrenze und Unterstützung durch die tatsächlichen Standfußkontakte. Dann kontrollierte Rücknahme der externen Hilfen. Unreal-Tests weiter offen.
+
+## Update 13 – räumliche Bein-IK und Animationsreferenz
+
+`WPLegIK::SolveSpatial` dreht die sagittale Zweigelenkebene um die Vorwärtsachse (max. ±25°); Hüftflexion ±45°, Kniebeugung 5–85°. Das Knie bleibt ein Scharnier. Keine frei rotierende Knieachse. Der mathematische Test (C++17, UBSan, -Wall -Wextra -Werror -pedantic) prüfte 20.181 Ziele einschließlich Spiegelung, Begrenzungen und ungültiger Eingaben; bestanden, maximaler Segmentlängenfehler 2,13e-14 cm.
+
+`bUseSpatialLegIK` bleibt standardmäßig deaktiviert und benötigt `bUseLegIK`. Die UE-Option berücksichtigt den gemessenen lateralen Knöchelversatz; die Schrittphase ist weiterhin zeitbasiert. Die Animation-Ragdoll-Schnittstelle ist separat optional (siehe ANIMATION_ASSET_SETUP.md).
+
+Godot-Diagnose, je 8 s, 120 Hz, identische Startbedingungen; externe Becken-/Rumpfhilfen bleiben vorhanden. Lastvarianten mit 60 % Standbeinlast-Schwelle.
+
+| Profil | Stand: min. Becken | Gang: max. Rumpfneigung | Gang: Schritte | Gang: IK-Samples | Gang: mittl. tatsächlicher Fußbahnfehler | Gang: max. geometrischer lateraler Restfehler | Gang: max. Gelenkabstand |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| stepping_ik | 0,830 m | 89,2° | 1/5 | 184 | 21,0 cm | 25,9 cm | 1,03 cm |
+| stepping_spatial | 0,828 m | 91,3° | 1/4 | 184 | 21,5 cm | 3,7 cm | 1,28 cm |
+| stepping_ik_load | 0,831 m | 91,9° | 0/2 | 45 | 17,7 cm | 46,4 cm | 0,93 cm |
+| stepping_spatial_load | 0,827 m | 91,3° | 0/2 | 45 | 16,4 cm | 23,2 cm | 0,85 cm |
+
+Der geometrische Restfehler ist nicht der reale Bahnfehler. Alle Gangversuche stürzten (min. Becken 0,099 m); kein Stand- oder Gang-Gate bestanden. Verbesserte geometrische Reichweite allein stabilisiert den Gang nicht. Nächste Priorität: Standbeinregelung, Fußkräfte, Landung und Schrittfreigabe anhand realer Kontakte; externe Hilfen erst bei stabileren Versuchen verringern.
+
+UE-C++-Kompilierung, Chaos-Laufzeit und Animations-Retargeting sind weiterhin **ungetestet**. Die Godot-Ergebnisse gelten nicht als Unreal-Abnahme.
