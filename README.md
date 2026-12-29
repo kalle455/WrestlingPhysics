@@ -58,3 +58,6 @@ Wenn die FBX-Datei unter /Game/WrestlingPhysics/Rig/WP_Humanoid als Skeletal Mes
 
 ### Erweiterter Körper (M1.2)
 20 Bodies und 19 Gelenke pro Figur, 96,5 kg nominelle Masse. Hals, zusätzliche Wirbelsäulensegmente, Schlüsselbeine und Hände sind nun eigene Bodies. Statische Geometrieprüfung der 171 nicht benachbarten Paare bestanden (`python Tools/validate_physics_layout.py`). Chaos-Laufzeittests bleiben offen.
+
+### Externe Physikdiagnose (Update 05)
+Tools/PhysicsProbe ist ein unabhängiges GodotPhysics-Testprogramm zur Vorprüfung der Capsule-Geometrie und Regelungsversuche (nicht Unreal). Passive Reaktion messbar; aktive Körperhaltung und Laufversuch sind durchgefallen. Siehe Docs/PHYSICS_PROBE.md und die Referenzanalyse Docs/MOVEMENT_RESEARCH.md.

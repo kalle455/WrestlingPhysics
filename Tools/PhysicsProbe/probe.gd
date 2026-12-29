@@ -1,0 +1,186 @@
+extends SceneTree
+# Diagnostic only: a separate GodotPhysics recreation of the capsule geometry.
+# Never an Unreal/Chaos test; angular limits are approximate rather than identical.
+var world: Node3D
+var layout: Array
+var cases: Array = []
+var frames: Array = []
+var tick := 0
+var motor_multiplier := 1.0
+const STEPS := 600
+const HINGES := ["LShin","RShin","LForearm","RForearm"]
+
+func _initialize():
+    call_deferred("_start")
+
+func v(a: Array) -> Vector3:
+    return Vector3(float(a[0]), float(a[2]), float(a[1])) * 0.01
+
+func _start():
+    if OS.get_cmdline_user_args().size() > 0:
+        motor_multiplier = clampf(float(OS.get_cmdline_user_args()[0]), 0.1, 30.0)
+    layout = JSON.parse_string(FileAccess.get_file_as_string("res://layout.json"))
+    world = Node3D.new()
+    root.add_child(world)
+    var floor_body := StaticBody3D.new()
+    var ground_shape := CollisionShape3D.new()
+    var box := BoxShape3D.new()
+    box.size = Vector3(28,0.2,12)
+    ground_shape.shape = box
+    floor_body.position.y = -0.1
+    floor_body.add_child(ground_shape)
+    world.add_child(floor_body)
+    for mode in range(3):
+        build_case(mode)
+    physics_frame.connect(step)
+
+func build_case(mode: int):
+    var origin := Vector3((mode-1)*6.0,0.02,0)
+    var bodies: Dictionary = {}
+    var rests: Dictionary = {}
+    var anchors: Array = []
+    for row in layout:
+        var body := RigidBody3D.new()
+        body.name = "C%d_%s" % [mode,row.id]
+        body.mass = row.mass
+        body.linear_damp = 0.35
+        body.angular_damp = 1.0
+        body.can_sleep = false
+        var mat := PhysicsMaterial.new()
+        mat.friction = 0.8
+        body.physics_material_override = mat
+        var shape := CapsuleShape3D.new()
+        shape.radius = row.r*0.01
+        shape.height = row.h*0.02
+        var col := CollisionShape3D.new()
+        col.shape = shape
+        body.add_child(col)
+        var basis := Basis.IDENTITY
+        if row.axis==0: basis=Basis(Vector3(0,0,1),-PI/2)
+        elif row.axis==1: basis=Basis(Vector3(1,0,0),PI/2)
+        body.transform = Transform3D(basis,origin+v(row.center))
+        world.add_child(body)
+        bodies[row.id]=body
+        rests[row.id]=basis.get_rotation_quaternion()
+    for row in layout:
+        if row.parent=="INDEX_NONE": continue
+        var parent: RigidBody3D=bodies[row.parent]
+        var child: RigidBody3D=bodies[row.id]
+        var anchor=origin+v(row.anchor)
+        var j:=Generic6DOFJoint3D.new()
+        j.name="J%d_%s" % [mode,row.id]
+        j.position=anchor
+        if row.id in HINGES: j.rotation.y=-PI/2
+        world.add_child(j)
+        for axis in ["x","y","z"]:
+            j.set("linear_limit_%s/enabled" % axis,true)
+            j.set("linear_limit_%s/lower_distance" % axis,0.0)
+            j.set("linear_limit_%s/upper_distance" % axis,0.0)
+            j.set("angular_limit_%s/enabled" % axis,true)
+            var a: float
+            if row.id in HINGES: a=deg_to_rad(50.0) if axis=="x" else 0.0
+            else: a=deg_to_rad(float(row.limits[["x","y","z"].find(axis)]))
+            j.set("angular_limit_%s/lower_angle" % axis,-a)
+            j.set("angular_limit_%s/upper_angle" % axis,a)
+        j.exclude_nodes_from_collision=true
+        j.node_a=j.get_path_to(parent)
+        j.node_b=j.get_path_to(child)
+        anchors.append([parent,child,parent.to_local(anchor),child.to_local(anchor)])
+    cases.append({"mode":mode,"origin":origin,"bodies":bodies,"rests":rests,"anchors":anchors,
+        "max_gap":0.0,"min_chest_up":1.0,"final_chest_up":1.0,"finite":true,"min_pelvis":100.0,"final_pelvis":0.0,"displacement":0.0})
+
+func error_rotation(wanted: Quaternion, actual: Quaternion) -> Vector3:
+    var q: Quaternion=(wanted*actual.inverse()).normalized()
+    if q.w<0: q=Quaternion(-q.x,-q.y,-q.z,-q.w)
+    var angle:=q.get_angle()
+    if angle<0.00001: return Vector3.ZERO
+    return q.get_axis()*angle
+
+func grounded(body: RigidBody3D) -> bool:
+    # Foot capsule bottom estimate, not the Unreal raycast implementation.
+    return body.position.y - (0.07+0.08*abs(body.basis.y.y)) < 0.035 and body.linear_velocity.y < 0.8
+
+func motors(c: Dictionary):
+    var bodies: Dictionary=c.bodies
+    var rests: Dictionary=c.rests
+    var moving: bool=c.mode==2 and tick>=120
+    var wave: float=sin(tick/120.0*7.0) if moving else 0.0
+    var target: Dictionary=rests.duplicate()
+    for key in ["LThigh","RThigh","LShin","RShin"]:
+        var sign_value: float=1.0 if key.begins_with("L") else -1.0
+        var angle: float=deg_to_rad(22.0*wave*sign_value)
+        if key.ends_with("Shin"): angle-=deg_to_rad(8.0+25.0*maxf(0.0,-wave*sign_value))
+        target[key]=Quaternion(Vector3(0,0,1),angle)*rests[key]
+    var g_l:=grounded(bodies.LFoot)
+    var g_r:=grounded(bodies.RFoot)
+    var gain_scale:=1.0 if g_l or g_r else 0.35
+    for row in layout:
+        if row.parent=="INDEX_NONE": continue
+        var pa: RigidBody3D=bodies[row.parent]
+        var ch: RigidBody3D=bodies[row.id]
+        var want: Quaternion=pa.basis.get_rotation_quaternion()*target[row.parent].inverse()*target[row.id]
+        var err:=error_rotation(want,ch.basis.get_rotation_quaternion())
+        var tor: Vector3=(18.0*motor_multiplier*err-sqrt(motor_multiplier)*(ch.angular_velocity-pa.angular_velocity))*row.gain*gain_scale
+        if row.id in HINGES:
+            var hinge: Vector3=pa.basis*Vector3(0,0,1)
+            tor=hinge*tor.dot(hinge)
+        tor=tor.limit_length(18.0*motor_multiplier*row.gain)
+        ch.apply_torque(tor)
+        pa.apply_torque(-tor)
+    var pelvis: RigidBody3D=bodies.Pelvis
+    if not (g_l or g_r) or pelvis.position.y<0.48: return
+    pelvis.apply_torque((18.0*motor_multiplier*error_rotation(rests.Pelvis,pelvis.basis.get_rotation_quaternion())-sqrt(motor_multiplier)*pelvis.angular_velocity).limit_length(18.0*motor_multiplier))
+    var com:=Vector3.ZERO
+    var mass:=0.0
+    for row in layout:
+        com+=bodies[row.id].position*float(row.mass)
+        mass+=float(row.mass)
+    com/=mass
+    var support: Vector3=bodies.LFoot.position if g_l else bodies.RFoot.position
+    if g_l and g_r:
+        support=Geometry3D.get_closest_point_to_segment(Vector3(com.x,support.y,com.z),bodies.LFoot.position,bodies.RFoot.position)
+    var offset:=support-com
+    offset.y=0
+    var velocity:=pelvis.linear_velocity
+    velocity.y=0
+    var desired:=Vector3(1.8,0,0) if moving else Vector3.ZERO
+    var force: Vector3=(desired-velocity)*650.0+offset.limit_length(.35)*(650.0 if moving else 1800.0)
+    pelvis.apply_central_force(force.limit_length(650.0))
+
+func step():
+    tick+=1
+    for c in cases:
+        if c.mode==0 and tick==36: c.bodies.Chest.apply_central_impulse(Vector3(65,18,0))
+        if c.mode!=0: motors(c)
+        var pelvis: RigidBody3D=c.bodies.Pelvis
+        c.min_pelvis=minf(c.min_pelvis,pelvis.position.y)
+        c.final_pelvis=pelvis.position.y
+        var chest_up: float=c.bodies.Chest.basis.y.y
+        c.min_chest_up=minf(c.min_chest_up,chest_up)
+        c.final_chest_up=chest_up
+        c.displacement=(Vector2(pelvis.position.x,pelvis.position.z)-Vector2(c.origin.x,c.origin.z)).length()
+        for a in c.anchors:
+            var gap: float=a[0].to_global(a[2]).distance_to(a[1].to_global(a[3]))
+            c.max_gap=maxf(c.max_gap,gap)
+        for body in c.bodies.values():
+            if not body.position.is_finite() or not body.linear_velocity.is_finite(): c.finite=false
+    if tick%4==0:
+        var sample: Array=[]
+        for c in cases:
+            var sample_bodies: Array=[]
+            for row in layout:
+                var b: RigidBody3D=c.bodies[row.id]
+                var pos: Vector3=b.position-c.origin
+                var axis: Vector3=b.basis.y
+                sample_bodies.append([[pos.x,pos.z,pos.y],[axis.x,axis.z,axis.y]])
+            sample.append(sample_bodies)
+        frames.append(sample)
+    if tick>=STEPS:
+        var summary: Array=[]
+        for c in cases:
+            summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement})
+        var out:=FileAccess.open("res://probe_result.json",FileAccess.WRITE)
+        out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"motor_multiplier":motor_multiplier,"summary":summary,"frames":frames}))
+        out.close()
+        print(JSON.stringify(summary))
+        quit()

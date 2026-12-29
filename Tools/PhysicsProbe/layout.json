@@ -1,0 +1,602 @@
+[
+  {
+    "name": "Pelvis",
+    "center": [
+      0,
+      0,
+      94
+    ],
+    "rotation": [
+      0,
+      0,
+      90
+    ],
+    "r": 11,
+    "h": 20,
+    "mass": 14,
+    "parent": "INDEX_NONE",
+    "anchor": [
+      0,
+      0,
+      94
+    ],
+    "id": "Pelvis",
+    "axis": 1,
+    "limits": [
+      0,
+      0,
+      0
+    ],
+    "gain": 1
+  },
+  {
+    "name": "SpineLower",
+    "center": [
+      0,
+      0,
+      108
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 10,
+    "h": 11,
+    "mass": 7,
+    "parent": "Pelvis",
+    "anchor": [
+      0,
+      0,
+      103
+    ],
+    "id": "SpineLower",
+    "axis": 2,
+    "limits": [
+      18,
+      18,
+      18
+    ],
+    "gain": 0.8
+  },
+  {
+    "name": "SpineMid",
+    "center": [
+      0,
+      0,
+      122
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 11,
+    "h": 12,
+    "mass": 6,
+    "parent": "SpineLower",
+    "anchor": [
+      0,
+      0,
+      115
+    ],
+    "id": "SpineMid",
+    "axis": 2,
+    "limits": [
+      16,
+      16,
+      16
+    ],
+    "gain": 0.8
+  },
+  {
+    "name": "Chest",
+    "center": [
+      0,
+      0,
+      137
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 14,
+    "h": 15,
+    "mass": 9,
+    "parent": "SpineMid",
+    "anchor": [
+      0,
+      0,
+      129
+    ],
+    "id": "Chest",
+    "axis": 2,
+    "limits": [
+      22,
+      22,
+      25
+    ],
+    "gain": 1
+  },
+  {
+    "name": "Neck",
+    "center": [
+      0,
+      0,
+      153
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 5,
+    "h": 8,
+    "mass": 1.5,
+    "parent": "Chest",
+    "anchor": [
+      0,
+      0,
+      147
+    ],
+    "id": "Neck",
+    "axis": 2,
+    "limits": [
+      25,
+      25,
+      30
+    ],
+    "gain": 0.35
+  },
+  {
+    "name": "Head",
+    "center": [
+      0,
+      0,
+      165
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 10,
+    "h": 12,
+    "mass": 5,
+    "parent": "Neck",
+    "anchor": [
+      0,
+      0,
+      158
+    ],
+    "id": "Head",
+    "axis": 2,
+    "limits": [
+      30,
+      30,
+      35
+    ],
+    "gain": 0.55
+  },
+  {
+    "name": "Clavicle_L",
+    "center": [
+      0,
+      -19,
+      141
+    ],
+    "rotation": [
+      0,
+      0,
+      90
+    ],
+    "r": 5,
+    "h": 11,
+    "mass": 1,
+    "parent": "Chest",
+    "anchor": [
+      0,
+      -8,
+      141
+    ],
+    "id": "LClavicle",
+    "axis": 1,
+    "limits": [
+      18,
+      25,
+      20
+    ],
+    "gain": 0.45
+  },
+  {
+    "name": "Arm_L",
+    "center": [
+      0,
+      -30,
+      125
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 7,
+    "h": 17,
+    "mass": 4,
+    "parent": "LClavicle",
+    "anchor": [
+      0,
+      -27,
+      141
+    ],
+    "id": "LUpperArm",
+    "axis": 2,
+    "limits": [
+      80,
+      80,
+      65
+    ],
+    "gain": 1
+  },
+  {
+    "name": "Forearm_L",
+    "center": [
+      0,
+      -35,
+      96
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 6,
+    "h": 16,
+    "mass": 3,
+    "parent": "LUpperArm",
+    "anchor": [
+      0,
+      -33,
+      110
+    ],
+    "id": "LForearm",
+    "axis": 2,
+    "limits": [
+      30,
+      70,
+      30
+    ],
+    "gain": 0.8
+  },
+  {
+    "name": "Hand_L",
+    "center": [
+      0,
+      -36,
+      74
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 5,
+    "h": 9,
+    "mass": 1,
+    "parent": "LForearm",
+    "anchor": [
+      0,
+      -36,
+      82
+    ],
+    "id": "LHand",
+    "axis": 2,
+    "limits": [
+      35,
+      40,
+      30
+    ],
+    "gain": 0.35
+  },
+  {
+    "name": "Clavicle_R",
+    "center": [
+      0,
+      19,
+      141
+    ],
+    "rotation": [
+      0,
+      0,
+      90
+    ],
+    "r": 5,
+    "h": 11,
+    "mass": 1,
+    "parent": "Chest",
+    "anchor": [
+      0,
+      8,
+      141
+    ],
+    "id": "RClavicle",
+    "axis": 1,
+    "limits": [
+      18,
+      25,
+      20
+    ],
+    "gain": 0.45
+  },
+  {
+    "name": "Arm_R",
+    "center": [
+      0,
+      30,
+      125
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 7,
+    "h": 17,
+    "mass": 4,
+    "parent": "RClavicle",
+    "anchor": [
+      0,
+      27,
+      141
+    ],
+    "id": "RUpperArm",
+    "axis": 2,
+    "limits": [
+      80,
+      80,
+      65
+    ],
+    "gain": 1
+  },
+  {
+    "name": "Forearm_R",
+    "center": [
+      0,
+      35,
+      96
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 6,
+    "h": 16,
+    "mass": 3,
+    "parent": "RUpperArm",
+    "anchor": [
+      0,
+      33,
+      110
+    ],
+    "id": "RForearm",
+    "axis": 2,
+    "limits": [
+      30,
+      70,
+      30
+    ],
+    "gain": 0.8
+  },
+  {
+    "name": "Hand_R",
+    "center": [
+      0,
+      36,
+      74
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 5,
+    "h": 9,
+    "mass": 1,
+    "parent": "RForearm",
+    "anchor": [
+      0,
+      36,
+      82
+    ],
+    "id": "RHand",
+    "axis": 2,
+    "limits": [
+      35,
+      40,
+      30
+    ],
+    "gain": 0.35
+  },
+  {
+    "name": "Thigh_L",
+    "center": [
+      0,
+      -12,
+      73
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 9,
+    "h": 21,
+    "mass": 10,
+    "parent": "Pelvis",
+    "anchor": [
+      0,
+      -12,
+      92
+    ],
+    "id": "LThigh",
+    "axis": 2,
+    "limits": [
+      55,
+      55,
+      35
+    ],
+    "gain": 1
+  },
+  {
+    "name": "Shin_L",
+    "center": [
+      0,
+      -12,
+      34
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 7,
+    "h": 20,
+    "mass": 6,
+    "parent": "LThigh",
+    "anchor": [
+      0,
+      -12,
+      53
+    ],
+    "id": "LShin",
+    "axis": 2,
+    "limits": [
+      20,
+      65,
+      20
+    ],
+    "gain": 1
+  },
+  {
+    "name": "Foot_L",
+    "center": [
+      7,
+      -12,
+      9
+    ],
+    "rotation": [
+      90,
+      0,
+      0
+    ],
+    "r": 7,
+    "h": 15,
+    "mass": 2,
+    "parent": "LShin",
+    "anchor": [
+      0,
+      -12,
+      15
+    ],
+    "id": "LFoot",
+    "axis": 0,
+    "limits": [
+      35,
+      35,
+      20
+    ],
+    "gain": 0.65
+  },
+  {
+    "name": "Thigh_R",
+    "center": [
+      0,
+      12,
+      73
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 9,
+    "h": 21,
+    "mass": 10,
+    "parent": "Pelvis",
+    "anchor": [
+      0,
+      12,
+      92
+    ],
+    "id": "RThigh",
+    "axis": 2,
+    "limits": [
+      55,
+      55,
+      35
+    ],
+    "gain": 1
+  },
+  {
+    "name": "Shin_R",
+    "center": [
+      0,
+      12,
+      34
+    ],
+    "rotation": [
+      0,
+      0,
+      0
+    ],
+    "r": 7,
+    "h": 20,
+    "mass": 6,
+    "parent": "RThigh",
+    "anchor": [
+      0,
+      12,
+      53
+    ],
+    "id": "RShin",
+    "axis": 2,
+    "limits": [
+      20,
+      65,
+      20
+    ],
+    "gain": 1
+  },
+  {
+    "name": "Foot_R",
+    "center": [
+      7,
+      12,
+      9
+    ],
+    "rotation": [
+      90,
+      0,
+      0
+    ],
+    "r": 7,
+    "h": 15,
+    "mass": 2,
+    "parent": "RShin",
+    "anchor": [
+      0,
+      12,
+      15
+    ],
+    "id": "RFoot",
+    "axis": 0,
+    "limits": [
+      35,
+      35,
+      20
+    ],
+    "gain": 0.65
+  }
+]

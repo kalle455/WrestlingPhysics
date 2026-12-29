@@ -46,3 +46,6 @@ Wichtig: Ein nicht bestandener P01/P02 blockiert jede Entwicklung von Wrestling-
 
 ## Statischer Körperlayout-Test M1.2 — bestanden
 `python Tools/validate_physics_layout.py`: 20 Bodies, 19 Verbindungen, 96,5 kg Gesamtmasse, 171 nicht benachbarte Kapselpaarungen ohne Überlappung in der nominalen Startpose. Kleinster Oberflächenabstand 1,0 cm (Brust/Kopf). Alle 20 Render-Knochenbindungen sind eindeutig und ihre referenzierten Knochen existieren in der Rig-Hierarchie. Dies ist ein geometrischer Test der Quellwerte, kein Chaos-Kollisionstest. Kein Rückschluss auf dynamische Stabilität.
+
+## Externer Diagnose-Stand (GodotPhysics, 120 Hz)
+Passivtest: Sturz und endliche Werte beobachtet. Aktive Ruhepose: Beckenhöhe bleibt zunächst ausreichend, Brust kippt über 130°; nicht bestanden. Laufversuch: Sturz, nicht bestanden. Unreal-Tests bleiben offen. Reproduzierbares Testprogramm und Daten in Tools/PhysicsProbe; Messbericht in Docs/PHYSICS_PROBE.md.

@@ -7,3 +7,6 @@
 *.VC.db
 *.user
 .DS_Store
+
+/Tools/PhysicsProbe/.godot/
+/Tools/PhysicsProbe/probe_result.json
