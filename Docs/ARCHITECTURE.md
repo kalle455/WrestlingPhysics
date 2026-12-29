@@ -32,3 +32,6 @@ Debug-Kapseln sind bewusst keine finalen Charaktermodelle.
 ## M4 — Ring
 Elastische, kollidierende Ringseile (segmentierte Constraints), Turnbuckles, Ringkante, betreten/verlassen.
 Später fünf Kämpferklassen, Gegner-KI, Spielregeln und Karriere. Keine aus bestehenden Spielen kopierten Assets oder Moveset-Datenbanken.
+
+## M1.2 – 20-Body-Humanoid (UNGETESTET in UE)
+Die Körperstruktur umfasst jetzt drei Wirbelsäulensegmente, Hals, beide Schlüsselbeine und beide Hände als zusätzliche starre Bodies. 19 Constraints verbinden sie. Leichtere Gelenke erhalten niedrigere PD-Gewinne. Jede der 20 Kapseln ist einem eindeutigen Render-Knochen zugeordnet. Finger und Zehen bleiben abhängige Pose-Knochen; die Bewegung der Hände wird durch die Handkapseln getragen.

@@ -5,7 +5,7 @@ Keine Unreal-Installation im Erstellungsumfeld; kein UnrealBuildTool, UHT, PIE o
 | ID | Test | Ziel / Abnahmekriterium | Status |
 |---|---|---|---|
 | B01 | Development Editor Win64 bauen | UHT/UBT ohne Fehler, alle Module laden | Offen |
-| B02 | Neues leeres Level, PIE | Eine Testfläche, zwei Körper mit je 13 Bodies + 12 Constraints, Spieler besitzt erste Figur | Offen |
+| B02 | Neues leeres Level, PIE | Eine Testfläche, zwei Körper mit je 20 Bodies + 19 Constraints, Spieler besitzt erste Figur | Offen |
 | P01 | Schlaff mit R, 10 s | Körper fällt unter Schwerkraft; Gelenke bleiben verbunden, keine NaN/Explosion | Offen |
 | P02 | Ruhestand 30 s, 5 Wiederholungen | Kein Sturz ohne Impuls, keine sichtbaren unphysikalischen Schwingungen | Offen |
 | P03 | Kleine, mittlere, große Impulse in verschiedene Richtungen | Kleine Impulse abfangen, bei großen dynamisch stürzen; keine Teleports | Offen |
@@ -39,7 +39,10 @@ Wichtig: Ein nicht bestandener P01/P02 blockiert jede Entwicklung von Wrestling-
 
 ## Rig-Bindung M1.1 — offen
 - R01: Asset unter vorgesehenem Pfad importieren. Knochenzahl, Maße, Ausrichtung, T-Pose und Vertex-Gewichte prüfen.
-- R02: PIE mit Asset starten, beide Figuren müssen sichtbar sein; 13 Bindungen ohne Warnung und mit korrekten Extremitäten.
+- R02: PIE mit Asset starten, beide Figuren müssen sichtbar sein; 20 Bindungen ohne Warnung und mit korrekten Extremitäten.
 - R03: Ragdoll einschalten, kollidieren, zurücksetzen. Mesh folgt den Kapseln; Hand- und Fußknochen hängen korrekt an Vorfahren. Keine zweite Kollisionssimulation.
 - R04: Blueprint mit anderem Asset ohne passende Knochen; Bindung bricht kontrolliert ab, Debugkörper bleiben verfügbar.
 - R05: Bewegungs- und Sturztest einschließlich Kamera-Culling, Render-Bounds und FPS-Messung mit zwei Figuren.
+
+## Statischer Körperlayout-Test M1.2 — bestanden
+`python Tools/validate_physics_layout.py`: 20 Bodies, 19 Verbindungen, 96,5 kg Gesamtmasse, 171 nicht benachbarte Kapselpaarungen ohne Überlappung in der nominalen Startpose. Kleinster Oberflächenabstand 1,0 cm (Brust/Kopf). Alle 20 Render-Knochenbindungen sind eindeutig und ihre referenzierten Knochen existieren in der Rig-Hierarchie. Dies ist ein geometrischer Test der Quellwerte, kein Chaos-Kollisionstest. Kein Rückschluss auf dynamische Stabilität.

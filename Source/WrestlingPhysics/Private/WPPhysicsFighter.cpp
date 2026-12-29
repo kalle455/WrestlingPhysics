@@ -13,19 +13,26 @@
 #include "InputCoreTypes.h"
 
 const AWPPhysicsFighter::FPartDesc AWPPhysicsFighter::Specs[Count] = {
-    {TEXT("Pelvis"), {0,0,95}, {0,0,90}, 12, 21, 14, INDEX_NONE, {}, 0,0,0},
-    {TEXT("Chest"), {0,0,129}, {}, 17, 26, 22, Pelvis, {0,0,108}, 30,30,30},
-    {TEXT("Head"), {0,0,164}, {}, 10, 12, 5, Chest, {0,0,152}, 35,35,45},
-    {TEXT("Arm_L"), {0,-29,127}, {0,0,-18}, 7, 17, 4, Chest, {0,-20,141}, 80,80,65},
-    {TEXT("Forearm_L"), {0,-35,96}, {}, 6, 16, 3, LUpperArm, {0,-34,112}, 30,70,30},
-    {TEXT("Arm_R"), {0,29,127}, {0,0,18}, 7, 17, 4, Chest, {0,20,141}, 80,80,65},
-    {TEXT("Forearm_R"), {0,35,96}, {}, 6, 16, 3, RUpperArm, {0,34,112}, 30,70,30},
-    {TEXT("Thigh_L"), {0,-12,73}, {}, 9, 21, 10, Pelvis, {0,-12,92}, 55,55,35},
-    {TEXT("Shin_L"), {0,-12,34}, {}, 7, 20, 6, LThigh, {0,-12,53}, 20,65,20},
-    {TEXT("Foot_L"), {7,-12,9}, {90,0,0}, 7, 15, 2, LShin, {0,-12,15}, 35,35,20},
-    {TEXT("Thigh_R"), {0,12,73}, {}, 9, 21, 10, Pelvis, {0,12,92}, 55,55,35},
-    {TEXT("Shin_R"), {0,12,34}, {}, 7, 20, 6, RThigh, {0,12,53}, 20,65,20},
-    {TEXT("Foot_R"), {7,12,9}, {90,0,0}, 7, 15, 2, RShin, {0,12,15}, 35,35,20}
+    {TEXT("Pelvis"),      {0,0,94},   {0,0,90}, 11,20,14, INDEX_NONE, {0,0,94}, 0,0,0, 1.0f},
+    {TEXT("SpineLower"),  {0,0,108},  {0,0,0},  10,11,7,  Pelvis, {0,0,103}, 18,18,18, .8f},
+    {TEXT("SpineMid"),    {0,0,122},  {0,0,0},  11,12,6,  SpineLower, {0,0,115}, 16,16,16, .8f},
+    {TEXT("Chest"),       {0,0,137},  {0,0,0},  14,15,9,  SpineMid, {0,0,129}, 22,22,25, 1.0f},
+    {TEXT("Neck"),        {0,0,153},  {0,0,0},   5,8,1.5f, Chest, {0,0,147}, 25,25,30, .35f},
+    {TEXT("Head"),        {0,0,165},  {0,0,0},  10,12,5, Neck, {0,0,158}, 30,30,35, .55f},
+    {TEXT("Clavicle_L"),  {0,-19,141},{0,0,90},  5,11,1, Chest, {0,-8,141}, 18,25,20, .45f},
+    {TEXT("Arm_L"),       {0,-30,125},{0,0,0},   7,17,4, LClavicle, {0,-27,141}, 80,80,65, 1.0f},
+    {TEXT("Forearm_L"),   {0,-35,96}, {0,0,0},   6,16,3, LUpperArm, {0,-33,110}, 30,70,30, .8f},
+    {TEXT("Hand_L"),      {0,-36,74}, {0,0,0},  5,9,1, LForearm, {0,-36,82}, 35,40,30, .35f},
+    {TEXT("Clavicle_R"),  {0,19,141}, {0,0,90},  5,11,1, Chest, {0,8,141}, 18,25,20, .45f},
+    {TEXT("Arm_R"),       {0,30,125}, {0,0,0},   7,17,4, RClavicle, {0,27,141}, 80,80,65, 1.0f},
+    {TEXT("Forearm_R"),   {0,35,96},  {0,0,0},   6,16,3, RUpperArm, {0,33,110}, 30,70,30, .8f},
+    {TEXT("Hand_R"),      {0,36,74},  {0,0,0},   5,9,1, RForearm, {0,36,82}, 35,40,30, .35f},
+    {TEXT("Thigh_L"),     {0,-12,73}, {0,0,0},   9,21,10, Pelvis, {0,-12,92}, 55,55,35, 1.0f},
+    {TEXT("Shin_L"),      {0,-12,34}, {0,0,0},   7,20,6, LThigh, {0,-12,53}, 20,65,20, 1.0f},
+    {TEXT("Foot_L"),      {7,-12,9},  {90,0,0},  7,15,2, LShin, {0,-12,15}, 35,35,20, .65f},
+    {TEXT("Thigh_R"),     {0,12,73},  {0,0,0},   9,21,10, Pelvis, {0,12,92}, 55,55,35, 1.0f},
+    {TEXT("Shin_R"),      {0,12,34},  {0,0,0},   7,20,6, RThigh, {0,12,53}, 20,65,20, 1.0f},
+    {TEXT("Foot_R"),      {7,12,9},   {90,0,0},  7,15,2, RShin, {0,12,15}, 35,35,20, .65f}
 };
 
 namespace {
@@ -109,13 +116,20 @@ void AWPPhysicsFighter::SetupHumanoidRig()
         Bindings.Add({FName(Name), FName(From), FName(To), Bodies[Index].Get(),
             S.Center, S.Rotation.Quaternion(), Proximal, Distal});
     };
-    Add(Pelvis, TEXT("pelvis"), TEXT("pelvis"), TEXT("spine_01"), Specs[Pelvis].Center, Specs[Chest].Anchor);
-    Add(Chest, TEXT("spine_01"), TEXT("spine_01"), TEXT("neck_01"), Specs[Chest].Anchor, Specs[Head].Anchor);
+    Add(Pelvis, TEXT("pelvis"), TEXT("pelvis"), TEXT("spine_01"), Specs[Pelvis].Center, Specs[SpineLower].Anchor);
+    Add(SpineLower, TEXT("spine_01"), TEXT("spine_01"), TEXT("spine_02"), Specs[SpineLower].Anchor, Specs[SpineMid].Anchor);
+    Add(SpineMid, TEXT("spine_02"), TEXT("spine_02"), TEXT("spine_03"), Specs[SpineMid].Anchor, Specs[Chest].Anchor);
+    Add(Chest, TEXT("spine_03"), TEXT("spine_03"), TEXT("neck_01"), Specs[Chest].Anchor, Specs[Neck].Anchor);
+    Add(Neck, TEXT("neck_01"), TEXT("neck_01"), TEXT("head"), Specs[Neck].Anchor, Specs[Head].Anchor);
     Add(Head, TEXT("head"), TEXT("neck_01"), TEXT("head"), Specs[Head].Anchor, Specs[Head].Center);
+    Add(LClavicle, TEXT("clavicle_l"), TEXT("clavicle_l"), TEXT("upperarm_l"), Specs[LClavicle].Anchor, Specs[LUpperArm].Anchor);
+    Add(RClavicle, TEXT("clavicle_r"), TEXT("clavicle_r"), TEXT("upperarm_r"), Specs[RClavicle].Anchor, Specs[RUpperArm].Anchor);
     Add(LUpperArm, TEXT("upperarm_l"), TEXT("upperarm_l"), TEXT("lowerarm_l"), Specs[LUpperArm].Anchor, Specs[LForearm].Anchor);
     Add(RUpperArm, TEXT("upperarm_r"), TEXT("upperarm_r"), TEXT("lowerarm_r"), Specs[RUpperArm].Anchor, Specs[RForearm].Anchor);
-    Add(LForearm, TEXT("lowerarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"), Specs[LForearm].Anchor, 2.0 * Specs[LForearm].Center - Specs[LForearm].Anchor);
-    Add(RForearm, TEXT("lowerarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"), Specs[RForearm].Anchor, 2.0 * Specs[RForearm].Center - Specs[RForearm].Anchor);
+    Add(LForearm, TEXT("lowerarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"), Specs[LForearm].Anchor, Specs[LHand].Anchor);
+    Add(LHand, TEXT("hand_l"), TEXT("hand_l"), TEXT("middle_01_l"), Specs[LHand].Anchor, 2.0 * Specs[LHand].Center - Specs[LHand].Anchor);
+    Add(RForearm, TEXT("lowerarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"), Specs[RForearm].Anchor, Specs[RHand].Anchor);
+    Add(RHand, TEXT("hand_r"), TEXT("hand_r"), TEXT("middle_01_r"), Specs[RHand].Anchor, 2.0 * Specs[RHand].Center - Specs[RHand].Anchor);
     Add(LThigh, TEXT("thigh_l"), TEXT("thigh_l"), TEXT("calf_l"), Specs[LThigh].Anchor, Specs[LShin].Anchor);
     Add(RThigh, TEXT("thigh_r"), TEXT("thigh_r"), TEXT("calf_r"), Specs[RThigh].Anchor, Specs[RShin].Anchor);
     Add(LShin, TEXT("calf_l"), TEXT("calf_l"), TEXT("foot_l"), Specs[LShin].Anchor, Specs[LFoot].Anchor);
@@ -262,6 +276,9 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
         {
             case LThigh: Pose.Pitch += 22.f*Wave; break;
             case RThigh: Pose.Pitch -= 22.f*Wave; break;
+            case SpineLower: Pose.Pitch += 3.f * SpeedAlpha; break;
+            case SpineMid: Pose.Pitch += 5.f * SpeedAlpha; break;
+            case Chest: Pose.Pitch += 6.f * SpeedAlpha; break;
             case LUpperArm: Pose.Pitch -= 15.f*Wave; break;
             case RUpperArm: Pose.Pitch += 15.f*Wave; break;
             default: break;
@@ -289,14 +306,16 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
         const FQuat Wanted = Parent->GetComponentQuat() * Target[Specs[I].Parent].Inverse() * Target[I];
         const FVector Error = RotationError(Wanted, Child->GetComponentQuat());
         const FVector RelOmega = Child->GetPhysicsAngularVelocityInRadians()-Parent->GetPhysicsAngularVelocityInRadians();
-        FVector MotorTorque = Scale * (MuscleStiffness * Error - MuscleDamping * RelOmega);
+        // Smaller neck, clavicle and wrist bodies need proportionally lower motor gains.
+        const float Gain = Specs[I].MotorScale;
+        FVector MotorTorque = Scale * Gain * (MuscleStiffness * Error - MuscleDamping * RelOmega);
         if (IsHinge(I))
         {
             const FVector RestAxis = Specs[Specs[I].Parent].Rotation.Quaternion().UnrotateVector(FVector::RightVector);
             const FVector HingeAxis = Parent->GetComponentQuat().RotateVector(RestAxis);
             MotorTorque = HingeAxis * FVector::DotProduct(MotorTorque, HingeAxis);
         }
-        const FVector Torque = ClampMagnitude(MotorTorque, MaxJointTorque);
+        const FVector Torque = ClampMagnitude(MotorTorque, MaxJointTorque * Gain);
         Child->AddTorqueInRadians(Torque);
         Parent->AddTorqueInRadians(-Torque);
     }

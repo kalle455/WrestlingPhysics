@@ -4,8 +4,8 @@ Eigenständiger Unreal-Engine-5-C++-Prototyp. **Status: experimentell, nicht in 
 Dieser Stand ist keine spielbare Wrestling-Simulation und keine Zusicherung stabiler Fortbewegung.
 
 ## Was im Quellcode vorgesehen ist
-- Zwei zur Laufzeit erzeugte 13-teilige, massenbehaftete Körper aus Kollisionskapseln (keine externen Assets).
-- 12 physikalische Gelenke je Körper; lineare Verbindungen gesperrt, begrenzte Winkel, Knie/Ellbogen mit Ein-Achsen-Grenzen, benachbarte Kollisionen deaktiviert.
+- Zwei zur Laufzeit erzeugte 20-teilige, massenbehaftete Körper aus Kollisionskapseln (keine externen Assets).
+- 19 physikalische Gelenke je Körper; lineare Verbindungen gesperrt, begrenzte Winkel, Knie/Ellbogen mit Ein-Achsen-Grenzen, benachbarte Kollisionen deaktiviert.
 - Relative PD-Muskelmotoren mit gegenläufigem Drehmoment am Eltern- und Kindkörper.
 - Schwerpunktmessung, drei Fußsonden pro Fuß, Stützsegment und begrenzte Beckenregelung. Diese externe Hilfe ist ausdrücklich ein Prototyp, kein anatomisch vollständiger Schrittregler.
 - Laufversuch über prozedurale Zielpose, keine Teleportation bei normalen Bewegungen. Die Kraft wirkt am Becken nur bei erkanntem Bodenkontakt.
@@ -53,5 +53,8 @@ Danach die Anleitung unter „Lokaler Start“ ausführen. Das Repository ist zu
 ## Humanoides Rig
 Ein originales, 74-knochiges humanoides Skelett mit segmentierter Proxy-Haut steht als FBX und reproduzierbarer Blender-Generator unter Art/Rig und Tools bereit. Der Blender-Rückimport ist geprüft; UE-Import, Physics Asset und Bindung an die aktiven Physikmotoren bleiben offen. Siehe Docs/HUMANOID_RIG.md.
 
-### Prototyp der Mesh-Bindung (M1.1)
-Wenn die FBX-Datei unter /Game/WrestlingPhysics/Rig/WP_Humanoid als Skeletal Mesh importiert wurde, versucht der Fighter automatisch, die 13 simulierten Körper an die entsprechenden Render-Knochen zu koppeln. Die Capsule-Physik bleibt aktiv; ohne importiertes Asset bleiben die Debug-Kapseln sichtbar. Der UE-Import und die Bindung sind ungetestet.
+### Prototyp der Mesh-Bindung (M1.2)
+Wenn die FBX-Datei unter /Game/WrestlingPhysics/Rig/WP_Humanoid als Skeletal Mesh importiert wurde, versucht der Fighter automatisch, die 20 simulierten Körper an die entsprechenden Render-Knochen zu koppeln. Die Capsule-Physik bleibt aktiv; ohne importiertes Asset bleiben die Debug-Kapseln sichtbar. Der UE-Import und die Bindung sind ungetestet.
+
+### Erweiterter Körper (M1.2)
+20 Bodies und 19 Gelenke pro Figur, 96,5 kg nominelle Masse. Hals, zusätzliche Wirbelsäulensegmente, Schlüsselbeine und Hände sind nun eigene Bodies. Statische Geometrieprüfung der 171 nicht benachbarten Paare bestanden (`python Tools/validate_physics_layout.py`). Chaos-Laufzeittests bleiben offen.

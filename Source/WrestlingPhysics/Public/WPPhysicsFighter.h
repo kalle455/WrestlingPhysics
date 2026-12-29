@@ -33,8 +33,13 @@ public:
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawDebug = true;
     UPROPERTY(EditAnywhere, Category="Physics|Rig") TObjectPtr<USkeletalMesh> HumanoidMesh;
 private:
-    enum Part : int32 { Pelvis, Chest, Head, LUpperArm, LForearm, RUpperArm, RForearm,
-        LThigh, LShin, LFoot, RThigh, RShin, RFoot, Count };
+    enum Part : int32
+    {
+        Pelvis, SpineLower, SpineMid, Chest, Neck, Head,
+        LClavicle, LUpperArm, LForearm, LHand,
+        RClavicle, RUpperArm, RForearm, RHand,
+        LThigh, LShin, LFoot, RThigh, RShin, RFoot, Count
+    };
     struct FPartDesc
     {
         FName Name;
@@ -44,6 +49,7 @@ private:
         int32 Parent;
         FVector Anchor;
         float Swing1, Swing2, Twist;
+        float MotorScale;
     };
     static const FPartDesc Specs[Count];
     UPROPERTY() TArray<TObjectPtr<UCapsuleComponent>> Bodies;
