@@ -60,3 +60,25 @@ Der vierte optionale Argumentwert ist der Ortsregler-Gain in N/m. Das Profil `an
 | 1500 | 10,3 cm | 54,9° | 0,844 m | 0,86 cm |
 
 Jeweils ein Lauf (30 s, 120 Hz); alle Körperpositionen und Geschwindigkeiten endlich. Alle Laufvarianten stürzten. Gain 0 reproduziert den vorherigen Drift. Die hohen Gains erfüllen zwar das Driftziel (unter 15 cm), verschlechtern jedoch die Brusthaltung deutlich gegenüber der Basis. **Nicht in UE übernehmen und nicht als stabilen Stand bewerten.** Nächstes Experiment: korrigierende Schritte aus Schwerpunktposition/-geschwindigkeit ableiten, anstatt den Oberkörper durch eine absolute Weltposition zurückzuziehen. Chaos/Unreal-Tests bleiben offen.
+
+## Update 08 – erste prozedurale Schrittplanung (nur Godot)
+
+Neue optionale Profile `stepping` und `stepping_shift`. Ein horizontaler Fangpunkt wird aus massengewichtetem Schwerpunkt und Geschwindigkeit (Näherung eines Pendels konstanter Höhe) gegenüber dem Segment zwischen den Fußpositionen berechnet. Bei Überschreitung der Schwelle wird ein Fußziel geplant und Reichweite/seitlicher Mindestabstand geprüft. Zeitparametrisierte Fußbahn mit 12 cm zusätzlicher Fußhebung über 0,38 s; Kraftbegrenzung 180 N, Gegenkraft am Becken, weichere Gelenkmotoren des Schwungbeins. Keine Positions-Teleportation. Das zweite Profil fügt eine 22-Physikschritte lange Lastverlagerungsphase, eine Kontaktverlust-Toleranz von sechs Physikframes und eine Rampe der Zielgeschwindigkeit hinzu. Es nutzt weiterhin künstliche Hilfskräfte am Oberkörper/Becken und den bisherigen geometrisch geschätzten Bodenkontakt, keine tatsächliche Kontaktimpulsmessung. Nach einer erkannten Landung versucht die bewegte Variante das andere Bein. Ereignislogs enthalten begonnene, abgeschlossene (Ende der Schrittzeit, Fußhöhenprüfung und Zielnähe unter 13 cm) und fehlgeschlagene Schritte. Ein abgeschlossener Schritt bedeutet nicht nachgewiesenen stabilen Gang.
+
+Reproduktion (je 8 s, 120 Hz, jeweils ein Lauf der finalen Version, optionaler Parameter 5 = Stoßimpuls bei Stand nach 2 s in Ns, 6 = Geschwindigkeit m/s, 7 = Fangpunktschwelle m):
+
+```sh
+godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --audio-driver Dummy -- 1.5 posture 8 0 40 1.8 0.11
+godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --audio-driver Dummy -- 1.5 stepping 8 0 40 1.8 0.08
+godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --audio-driver Dummy -- 1.5 stepping_shift 8 0 40 0.6 0.08
+godot --headless --path Tools/PhysicsProbe --script probe.gd --fixed-fps 120 --audio-driver Dummy -- 1.5 stepping_shift 8 0 0 0.6 0.08
+```
+
+| Profil | Stand Min. Becken | Stand Max. Brustwinkel | Stand Schritte beendet/begonnen | Gehversuch Schritte beendet/begonnen | Gehversuch Min. Becken |
+|---|---:|---:|---:|---:|---:|
+| Posture, Stoß | 0,849 m | 33,7° | 0/0 | 0/0 | 0,098 m |
+| Stepping, Stoß | 0,848 m | 35,4° | 0/1 | 1/2 | 0,098 m |
+| Stepping + Lastverlagerung, Stoß | 0,839 m | 36,2° | 0/1 | 0/2 | 0,099 m |
+| Lastverlagerung, ohne Stoß | 0,853 m | 27,6° | 0/0 | 0/2 | 0,099 m |
+
+Alle vier Gehversuche stürzten. Beim direkten Schrittprofil wurde der rechte Schritt zwischen Tick 122 und 168 anhand des vereinfachten Landekriteriums abgeschlossen; der linke begann Tick 180 und wurde beim Sturz Tick 190 abgebrochen. Keine Sequenz von zehn Schritten nachgewiesen. Die Lastverlagerung verbesserte die Gehfähigkeit nicht; dort ist die Zielgeschwindigkeit zudem niedriger und der Vergleich nicht isoliert. Im ungestörten Stand driftet das letzte Profil 29,3 cm in 8 s, daher weiterhin kein Stand-Gate bestanden. Alle Werte blieben endlich. Maximaler Gelenkabstand im Gehversuch: 1,35 cm bei direktem Schrittprofil beziehungsweise 0,86 cm bei Lastverlagerung. Keine Übernahme dieser Profile in produktives UE-C++. Nächster Fokus: tatsächliche Fußkontakte, kontrollierte Schwerpunktverschiebung und kinematisch sinnvolle Hüft-/Knieziele. Siehe LOCOMOTION_MILESTONES.md für die lokalen Abnahmetests.
