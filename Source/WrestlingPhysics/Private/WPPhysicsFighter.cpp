@@ -1,5 +1,6 @@
 // EXPERIMENTAL: runtime assembly and gains require local Chaos testing.
 #include "WPPhysicsFighter.h"
+#include "WPLegIK.h"
 #include "WPPhysicsRigBridge.h"
 #include "Components/PoseableMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
@@ -296,6 +297,28 @@ void AWPPhysicsFighter::UpdateMuscles(float Dt)
             Target[I] = Target[ParentIndex] * Specs[ParentIndex].Rotation.Quaternion().Inverse()
                 * Flexion * Specs[I].Rotation.Quaternion();
         }
+    }
+    if (bUseLegIK && bGrounded && !bFallen && SpeedAlpha > 0.f)
+    {
+        // Sagittal ankle targets in the nominal pelvis/facing frame; no world-space
+        // foot locking or transform changes. Legacy targets remain the fallback.
+        auto SolveLeg = [&](int32 Thigh, int32 Shin, int32 Foot, double Phase)
+        {
+            const double Upper = (Specs[Shin].Anchor - Specs[Thigh].Anchor).Size();
+            const double Lower = (Specs[Foot].Anchor - Specs[Shin].Anchor).Size();
+            const double Swing = FMath::Sin(Phase);
+            const double X = 18.0 * SpeedAlpha * Swing;
+            const double Down = Upper + Lower - 1.0 - 10.0 * SpeedAlpha * FMath::Max(0.0, Swing);
+            const auto IK = WPLegIK::Solve(X, Down, Upper, Lower);
+            if (!IK.Valid) return;
+            // UE positive rotation around +Y drives the downward leg posteriorly.
+            const double Blend = FMath::Clamp(static_cast<double>(SpeedAlpha) * 3.0, 0.0, 1.0);
+            Target[Thigh] = FQuat::Slerp(Target[Thigh], Facing * FQuat(FVector::RightVector, -IK.Thigh) * Specs[Thigh].Rotation.Quaternion(), Blend);
+            Target[Shin] = FQuat::Slerp(Target[Shin], Facing * FQuat(FVector::RightVector, -IK.Thigh + IK.Flex) * Specs[Shin].Rotation.Quaternion(), Blend);
+            Target[Foot] = FQuat::Slerp(Target[Foot], Facing * Specs[Foot].Rotation.Quaternion(), Blend);
+        };
+        SolveLeg(LThigh, LShin, LFoot, GaitPhase);
+        SolveLeg(RThigh, RShin, RFoot, GaitPhase + PI);
     }
     // Internal joint motor: equal and opposite torques, not transform snapping.
     const float Scale = bFallen ? 0.15f : (bGrounded ? 1.f : 0.35f);
