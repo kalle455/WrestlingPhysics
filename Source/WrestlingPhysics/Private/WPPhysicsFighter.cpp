@@ -1,5 +1,8 @@
 // EXPERIMENTAL: runtime assembly and gains require local Chaos testing.
 #include "WPPhysicsFighter.h"
+#include "WPPhysicsRigBridge.h"
+#include "Components/PoseableMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
@@ -49,6 +52,11 @@ AWPPhysicsFighter::AWPPhysicsFighter()
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Root")));
     Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
     Camera->SetupAttachment(RootComponent);
+    PoseMesh = CreateDefaultSubobject<UPoseableMeshComponent>(TEXT("HumanoidPose"));
+    PoseMesh->SetupAttachment(RootComponent);
+    PoseMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+    PoseMesh->SetVisibility(false);
+    RigBridge = CreateDefaultSubobject<UWPPhysicsRigBridge>(TEXT("RigBridge"));
 }
 void AWPPhysicsFighter::BeginPlay()
 {
@@ -57,6 +65,7 @@ void AWPPhysicsFighter::BeginPlay()
     FacingYaw = GetActorRotation().Yaw;
     BuildBody();
     BuildJoints();
+    SetupHumanoidRig();
     UpdateCamera();
 }
 void AWPPhysicsFighter::BuildBody()
@@ -79,6 +88,42 @@ void AWPPhysicsFighter::BuildBody()
         B->SetMassOverrideInKg(NAME_None, S.Mass, true);
         Bodies.Add(B);
     }
+}
+void AWPPhysicsFighter::SetupHumanoidRig()
+{
+    // The sandbox still works without imported UE assets.
+    if (!HumanoidMesh)
+        HumanoidMesh = LoadObject<USkeletalMesh>(nullptr,
+            TEXT("/Game/WrestlingPhysics/Rig/WP_Humanoid.WP_Humanoid"));
+    if (!HumanoidMesh)
+    {
+        UE_LOG(LogTemp, Display, TEXT("Humanoid mesh not imported; using physics debug capsules."));
+        return;
+    }
+
+    TArray<FWPRigBinding> Bindings;
+    auto Add = [&](int32 Index, const TCHAR* Name, const TCHAR* From, const TCHAR* To,
+        FVector Proximal, FVector Distal)
+    {
+        const auto& S = Specs[Index];
+        Bindings.Add({FName(Name), FName(From), FName(To), Bodies[Index].Get(),
+            S.Center, S.Rotation.Quaternion(), Proximal, Distal});
+    };
+    Add(Pelvis, TEXT("pelvis"), TEXT("pelvis"), TEXT("spine_01"), Specs[Pelvis].Center, Specs[Chest].Anchor);
+    Add(Chest, TEXT("spine_01"), TEXT("spine_01"), TEXT("neck_01"), Specs[Chest].Anchor, Specs[Head].Anchor);
+    Add(Head, TEXT("head"), TEXT("neck_01"), TEXT("head"), Specs[Head].Anchor, Specs[Head].Center);
+    Add(LUpperArm, TEXT("upperarm_l"), TEXT("upperarm_l"), TEXT("lowerarm_l"), Specs[LUpperArm].Anchor, Specs[LForearm].Anchor);
+    Add(RUpperArm, TEXT("upperarm_r"), TEXT("upperarm_r"), TEXT("lowerarm_r"), Specs[RUpperArm].Anchor, Specs[RForearm].Anchor);
+    Add(LForearm, TEXT("lowerarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"), Specs[LForearm].Anchor, 2.0 * Specs[LForearm].Center - Specs[LForearm].Anchor);
+    Add(RForearm, TEXT("lowerarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"), Specs[RForearm].Anchor, 2.0 * Specs[RForearm].Center - Specs[RForearm].Anchor);
+    Add(LThigh, TEXT("thigh_l"), TEXT("thigh_l"), TEXT("calf_l"), Specs[LThigh].Anchor, Specs[LShin].Anchor);
+    Add(RThigh, TEXT("thigh_r"), TEXT("thigh_r"), TEXT("calf_r"), Specs[RThigh].Anchor, Specs[RShin].Anchor);
+    Add(LShin, TEXT("calf_l"), TEXT("calf_l"), TEXT("foot_l"), Specs[LShin].Anchor, Specs[LFoot].Anchor);
+    Add(RShin, TEXT("calf_r"), TEXT("calf_r"), TEXT("foot_r"), Specs[RShin].Anchor, Specs[RFoot].Anchor);
+    Add(LFoot, TEXT("foot_l"), TEXT("foot_l"), TEXT("ball_l"), Specs[LFoot].Anchor, Specs[LFoot].Anchor + FVector(18,0,-6));
+    Add(RFoot, TEXT("foot_r"), TEXT("foot_r"), TEXT("ball_r"), Specs[RFoot].Anchor, Specs[RFoot].Anchor + FVector(18,0,-6));
+    if (!RigBridge->Initialize(PoseMesh, HumanoidMesh, Bindings, Specs[Pelvis].Center))
+        UE_LOG(LogTemp, Warning, TEXT("Humanoid rig binding failed; debug capsules remain available."));
 }
 bool AWPPhysicsFighter::IsHinge(int32 Index) const
 {

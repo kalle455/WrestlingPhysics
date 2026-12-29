@@ -22,3 +22,8 @@ Originales Rig aus Blender 4.3.2, Körperhöhe ca. 180 cm, T-Pose, 74 Knochen. D
 5. Tests der ursprünglichen Capsule-Sandbox und der Skeletal-Mesh-Variante getrennt dokumentieren.
 
 Die aktuelle C++-Sandbox benutzt weiterhin prozedurale Kollisionskapseln. Das FBX ist ein separater Rig-Entwurf, kein bereits aktives Chaos-Ragdoll-Asset.
+
+## M1.1 – Render-Bindung (C++ implementiert, UE-Test offen)
+UWPPhysicsRigBridge bindet 13 Physikkapseln an Becken, Wirbelsäulenansatz, Kopf, Ober-/Unterarme, Oberschenkel, Waden und Füße. Die Komponente aktualisiert die Knochen nach dem Physikschritt (TG_PostPhysics) und berechnet die lokalen Transformationen elternorientiert. Ungebundene Knochen erben die Bewegung ihrer Vorfahren. Das Mesh hat keine eigene Kollision; die Capsule-Sandbox bleibt die alleinige Physikquelle. Diese Bindung ist ein Zwischenschritt zu einem vollständigen Physics Asset.
+
+Importiere Art/Rig/WP_Humanoid.fbx als Skeletal Mesh nach /Game/WrestlingPhysics/Rig/WP_Humanoid. Der Assetname muss WP_Humanoid sein. Wenn ein anderes Importziel verwendet wird, kann die HumanoidMesh-Eigenschaft im Fighter-Blueprint gesetzt werden. Ohne Asset funktionieren die Debug-Kapseln weiterhin. Die Achsen, Knochenlängen, Bindepositionen und Render-Bounds müssen im Editor überprüft werden. Hände/Finger/Zehen erhalten noch keine unabhängige physikalische Bewegung.

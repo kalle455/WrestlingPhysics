@@ -52,3 +52,6 @@ Danach die Anleitung unter „Lokaler Start“ ausführen. Das Repository ist zu
 
 ## Humanoides Rig
 Ein originales, 74-knochiges humanoides Skelett mit segmentierter Proxy-Haut steht als FBX und reproduzierbarer Blender-Generator unter Art/Rig und Tools bereit. Der Blender-Rückimport ist geprüft; UE-Import, Physics Asset und Bindung an die aktiven Physikmotoren bleiben offen. Siehe Docs/HUMANOID_RIG.md.
+
+### Prototyp der Mesh-Bindung (M1.1)
+Wenn die FBX-Datei unter /Game/WrestlingPhysics/Rig/WP_Humanoid als Skeletal Mesh importiert wurde, versucht der Fighter automatisch, die 13 simulierten Körper an die entsprechenden Render-Knochen zu koppeln. Die Capsule-Physik bleibt aktiv; ohne importiertes Asset bleiben die Debug-Kapseln sichtbar. Der UE-Import und die Bindung sind ungetestet.

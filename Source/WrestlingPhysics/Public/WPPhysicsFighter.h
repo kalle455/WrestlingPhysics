@@ -7,6 +7,9 @@
 class UCapsuleComponent;
 class UPhysicsConstraintComponent;
 class UCameraComponent;
+class UPoseableMeshComponent;
+class USkeletalMesh;
+class UWPPhysicsRigBridge;
 
 UCLASS()
 class WRESTLINGPHYSICS_API AWPPhysicsFighter : public APawn
@@ -28,6 +31,7 @@ public:
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MaxJointTorque = 180000.f;
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") float MaxSpeed = 180.f;
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawDebug = true;
+    UPROPERTY(EditAnywhere, Category="Physics|Rig") TObjectPtr<USkeletalMesh> HumanoidMesh;
 private:
     enum Part : int32 { Pelvis, Chest, Head, LUpperArm, LForearm, RUpperArm, RForearm,
         LThigh, LShin, LFoot, RThigh, RShin, RFoot, Count };
@@ -45,6 +49,8 @@ private:
     UPROPERTY() TArray<TObjectPtr<UCapsuleComponent>> Bodies;
     UPROPERTY() TArray<TObjectPtr<UPhysicsConstraintComponent>> Joints;
     UPROPERTY() TObjectPtr<UCameraComponent> Camera;
+    UPROPERTY() TObjectPtr<UPoseableMeshComponent> PoseMesh;
+    UPROPERTY() TObjectPtr<UWPPhysicsRigBridge> RigBridge;
     FVector2D MoveIntent = FVector2D::ZeroVector;
     float FacingYaw = 0.f;
     float GaitPhase = 0.f;
@@ -59,6 +65,7 @@ private:
     FVector SpawnOrigin = FVector::ZeroVector;
     void BuildBody();
     void BuildJoints();
+    void SetupHumanoidRig();
     void UpdateMuscles(float DeltaSeconds);
     bool ProbeFoot(int32 Index, FVector& Contact) const;
     bool IsHinge(int32 Index) const;

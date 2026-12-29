@@ -36,3 +36,10 @@ Wichtig: Ein nicht bestandener P01/P02 blockiert jede Entwicklung von Wrestling-
 - Blender 4.3.2: Erzeugung und FBX-Rückimport bestanden (74 Bones, 73 Vertex Groups).
 - UE5 FBX-Import, Ausrichtung, Maßstab, Skeleton Tree und Physics Asset: offen.
 - Kopplung der Skeletal-Mesh-Körper an die Active-Ragdoll-Regelung: offen.
+
+## Rig-Bindung M1.1 — offen
+- R01: Asset unter vorgesehenem Pfad importieren. Knochenzahl, Maße, Ausrichtung, T-Pose und Vertex-Gewichte prüfen.
+- R02: PIE mit Asset starten, beide Figuren müssen sichtbar sein; 13 Bindungen ohne Warnung und mit korrekten Extremitäten.
+- R03: Ragdoll einschalten, kollidieren, zurücksetzen. Mesh folgt den Kapseln; Hand- und Fußknochen hängen korrekt an Vorfahren. Keine zweite Kollisionssimulation.
+- R04: Blueprint mit anderem Asset ohne passende Knochen; Bindung bricht kontrolliert ab, Debugkörper bleiben verfügbar.
+- R05: Bewegungs- und Sturztest einschließlich Kamera-Culling, Render-Bounds und FPS-Messung mit zwei Figuren.
