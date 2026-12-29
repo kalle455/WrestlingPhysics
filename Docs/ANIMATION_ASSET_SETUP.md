@@ -28,3 +28,11 @@ Status: **ausgewählt, noch nicht installiert**. Die Cloud-Umgebung besitzt kein
 Quaternius Universal Animation Library: https://quaternius.com/packs/universalanimationlibrary.html
 Humanoid-Rig, multidirektionale Bewegungen und FBX/Engine-Exporte; CC0, ein Teil kostenlos, vollständige Version separat prüfen. Passende Universal Base Characters: https://quaternius.com/packs/universalbasecharacters.html
 Alternative, falls portable FBX-Rohdaten oder eigene Charaktermodelle benötigt werden; nicht ohne Lizenz-/Downloadprüfung in das Repository aufnehmen.
+
+## Update 13 – C++-Schnittstelle (experimentell)
+
+- `AWPPhysicsFighter::SetAnimationJointTargets(const TMap<FName,FQuat>& Targets, float Weight)` nimmt kalibrierte, zum jeweiligen Eltern-Physikkörper relative Rotationen an. Schlüssel sind die physischen Teilnamen, keine beliebigen Skelettknochennamen. Rohrotationen eines Animationsskeletts dürfen nicht direkt übergeben werden; Restpose und lokale Achsen müssen abgeglichen werden.
+- `ClearAnimationJointTargets()` löscht den Referenzsatz. Die Übergabe erfolgt auf dem Game Thread. Ungültige Quaternionen werden verworfen, Ziele normalisiert und relativ zur Ruhepose auf 45° bzw. 85° für Scharniere begrenzt. Die Scharniermotoren berücksichtigen nur ihre eigene Drehachse.
+- `bUseAnimationReference` ist standardmäßig false. Die Referenz wird gewichtet in die bestehenden Motorziele eingeblendet, nur bei Bodenkontakt und ohne Sturz/Limp-Zustand. Nach 0,15 s ohne Aktualisierung verfällt sie; beim Reset wird sie gelöscht. Kein Schreiben von Körpertransforms, keine Root-Motion-Verschiebung.
+- Lokal erforderlich: UE-Build und PIE; Restpose und einzelne Hüft-/Knie-Testwinkel mit bekannter Achse/korrektem Vorzeichen abgleichen. Danach Referenzmesh und Retargeter einrichten, Posen vor dem Physikregler aufbereiten, Motorantwort, Time-out, Reset, Sturz und Übergang zurück prüfen.
+- Kein Animationsasset installiert, keine Pose-Extraktion implementiert und kein Retargeting durchgeführt. UE-Kompilierung und Chaos-Tests offen.
