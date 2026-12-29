@@ -1,15 +1,16 @@
 # Architektur und Meilensteine
 
-## M0 — aktuelle Struktur (UNGETESTET)
+## M0 — Grundstruktur (UNGETESTET)
 WPPhysicsFighter erzeugt starre Körper und Constraints einmalig im BeginPlay. Es werden keine Bewegungsanimationen abgespielt.
 Jede Frame-Aktualisierung läuft vor dem Physikschritt. Gelenkmotoren nehmen eine relative Zielorientierung und Winkelgeschwindigkeit als Eingabe, begrenzen das Drehmoment und applizieren Gegenkräfte. Prozedurale Laufpose ist ein erster Regelungsversuch. Chaos-Substepping ist konfiguriert; die eigenen Regler laufen noch nicht im Substep-Callback. Eine Abhängigkeit von Render-FPS ist möglich.
 
-Die Beckenregelung bringt künstliches externes Drehmoment und horizontale Kraft ein; sie ist nur bei erkanntem Fußkontakt aktiv. Dadurch ist der Ansatz ein Hybrid und keine reine Fuß-Boden-Lokomotion. Fußsonden sind Raycasts, keine zuverlässige Messung der tatsächlichen Stützkraft. Schwerpunktprojektion und Unterstützungsfläche sind erst näherungsweise umgesetzt. Nach Sturz bleibt der Zustandsmerker gesetzt; automatische Erholung fehlt. Reset versetzt die Körper absichtlich zurück.
+Die Beckenregelung bringt künstliches externes Drehmoment und horizontale Kraft ein; sie ist nur bei erkanntem Fußkontakt aktiv. Dadurch ist der Ansatz ein Hybrid und keine reine Fuß-Boden-Lokomotion. Fußsonden sind Raycasts, keine zuverlässige Messung der tatsächlichen Stützkraft. Drei kurze Sonden pro Fuß und ein Stützsegment aus den erkannten Kontakten approximieren die Stütze. Bei einseitigem Kontakt wird nur dieser Fuß berücksichtigt. Nach Sturz bleibt der Zustandsmerker gesetzt; automatische Erholung fehlt. Reset versetzt die Körper absichtlich zurück.
 
-Anatomische Grenzen sind provisorische, symmetrische Swing-/Twist-Kegel. Knie und Ellbogen sind noch keine anatomisch korrekten Scharniere, Finger fehlen. Kollisionskörper können im Startzustand teilweise überlappen; dies muss lokal geprüft und korrigiert werden. Massen und Reglerparameter sind Startwerte, nicht kalibriert.
+Knie und Ellbogen nutzen jetzt eine sagittale Twist-Achse mit gesperrtem Swing und versetztem Winkelmittelpunkt. Der angestrebte Flexionsbereich beträgt -5 bis 95 Grad; Vorzeichen und tatsächliche Referenzrahmen müssen in Chaos geprüft werden. Übrige Gelenke nutzen provisorische Swing-/Twist-Kegel. Finger fehlen. Kollisionskörper können im Startzustand teilweise überlappen; dies muss lokal geprüft und korrigiert werden. Massen und Reglerparameter sind Startwerte, nicht kalibriert.
 Debug-Kapseln sind bewusst keine finalen Charaktermodelle.
 
-## M1 — Körperstabilität (höchste Priorität)
+## M1 — Körperstabilität (begonnen, UNGETESTET)
+- Implementiert: einachsige Knie-/Ellbogengelenke, kontaktbasierte Schwerpunktregelung, radiale Stick-Totzone, zeitgefilterte Sturzerkennung und Fehlererkennung für nicht-finite Körperzustände. Motorabschaltung im Fehlerfall ist implementiert; sichere Wiederherstellung muss noch validiert werden.
 - Gelenkkoordinatensysteme und anatomische Knie-/Ellbogenlimits lokal prüfen. Selbstkollision kontrolliert konfigurieren.
 - Ruhestellung stabilisieren; Gewinne für jedes Gelenk separat abstimmen und protokollieren.
 - Kontaktkräfte, tatsächliche Stützfläche, Schwerpunktprojektion und Winkelgeschwindigkeiten erfassen.

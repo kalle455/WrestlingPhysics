@@ -17,6 +17,12 @@ Keine Unreal-Installation im Erstellungsumfeld; kein UnrealBuildTool, UHT, PIE o
 | P09 | Keyboard und Xbox/DualSense (falls erkannt) | Aktionen einmal pro Tastendruck; korrekte Achsen und Totzone | Offen |
 | P10 | 10 Minuten Dauerlauf | Kein NaN, Absturz oder unbeschränkt wachsender Speicher/Impuls | Offen |
 
+| M11 | Knie und Ellbogen isoliert bewegen | Nur sagittale Beugung; nominell -5 bis 95 Grad, keine seitliche Verdrehung | Offen |
+| M12 | Ein Fuß angehoben | Nur bodennaher Fuß zählt als Stützpunkt; blaues Debugsignal prüfen | Offen |
+| M13 | Beide Füße frei / Landung | Kein externes Beckenmoment oder Antrieb in der Luft; Kontakt korrekt beim Landen | Offen |
+| M14 | Kurzer Schrägstand vs. Sturz | Sturzmerker erst nach 0,2 s niedriger/gekippter Haltung | Offen |
+| M15 | Stick in Ruhe und diagonal | 15 % radiale Totzone; Diagonale nicht schneller als gerade Bewegung | Offen |
+
 ## Messprotokoll
 - UE-Version, Commit-SHA, Hardware, FPS, Substep-Konfiguration.
 - Pro Versuch: Startpose, Impuls, Position/Winkel, beobachtete Kontaktzustände.

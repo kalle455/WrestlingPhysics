@@ -1,13 +1,13 @@
-# WrestlingPhysics — Physik-Sandbox (M0)
+# WrestlingPhysics — Physik-Sandbox (M1 – erster Stabilitätsstand)
 
 Eigenständiger Unreal-Engine-5-C++-Prototyp. **Status: experimentell, nicht in Unreal kompiliert oder ausgeführt.**
 Dieser Stand ist keine spielbare Wrestling-Simulation und keine Zusicherung stabiler Fortbewegung.
 
 ## Was im Quellcode vorgesehen ist
 - Zwei zur Laufzeit erzeugte 13-teilige, massenbehaftete Körper aus Kollisionskapseln (keine externen Assets).
-- 12 physikalische Gelenke je Körper; lineare Verbindungen gesperrt, begrenzte Winkel, benachbarte Kollisionen deaktiviert.
+- 12 physikalische Gelenke je Körper; lineare Verbindungen gesperrt, begrenzte Winkel, Knie/Ellbogen mit Ein-Achsen-Grenzen, benachbarte Kollisionen deaktiviert.
 - Relative PD-Muskelmotoren mit gegenläufigem Drehmoment am Eltern- und Kindkörper.
-- Schwerpunktmessung, Bodenkontaktsonde und begrenzte Beckenregelung. Diese externe Hilfe ist ausdrücklich ein Prototyp, kein anatomisch vollständiger Schrittregler.
+- Schwerpunktmessung, drei Fußsonden pro Fuß, Stützsegment und begrenzte Beckenregelung. Diese externe Hilfe ist ausdrücklich ein Prototyp, kein anatomisch vollständiger Schrittregler.
 - Laufversuch über prozedurale Zielpose, keine Teleportation bei normalen Bewegungen. Die Kraft wirkt am Becken nur bei erkanntem Bodenkontakt.
 - Vollständige Muskelabschaltung, Testimpuls, manuelle Rücksetzung und Debug-Ansicht.
 - Keyboard und Gamepad per UE-Achsen/-Aktionsmapping (für den Prototyp; Enhanced Input folgt).
@@ -30,7 +30,7 @@ Dieser Stand ist keine spielbare Wrestling-Simulation und keine Zusicherung stab
 | Rücktaste | A/Kreuz | eigene Figur zurücksetzen |
 
 Die zweite Figur ist ein passives Testziel mit eigener Balance, nicht spielbare KI.
-Gelb: Schwerpunkt. Grün: berechnete Gelenkanker. Cyan: aktiver Körper. Rot: schlaff. Orange: Sturz erkannt.
+Gelb: Schwerpunkt. Grün: berechnete Gelenkanker. Cyan: aktiver Körper. Rot: schlaff. Orange: Sturz erkannt. Blau: erkannte Fußkontakte und Stützsegment.
 Debugdarstellung nur im Entwicklungsmodus prüfen.
 
 ## Nächster Schritt
