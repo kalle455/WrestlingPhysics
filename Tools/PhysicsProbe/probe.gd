@@ -1,7 +1,42 @@
 extends SceneTree
 # Diagnostic only: a separate GodotPhysics recreation of the capsule geometry.
 # Never an Unreal/Chaos test; angular limits are approximate rather than identical.
+# Direct-state samples are produced by the physics solver, not by a height query.
+class ContactFoot extends RigidBody3D:
+    var floor_rid: RID
+    var floor_contacts := 0
+    var vertical_load_n := 0.0
+    var ready_sample := false
+    var saturated := false
+    var force_threshold_n := 25.0
+    var support_filtered := false
+    var good_ticks := 0
+    var bad_ticks := 0
+    func _integrate_forces(state: PhysicsDirectBodyState3D) -> void:
+        floor_contacts=0
+        vertical_load_n=0.0
+        saturated=state.get_contact_count()>=max_contacts_reported
+        for i in range(state.get_contact_count()):
+            if state.get_contact_collider(i)==floor_rid:
+                floor_contacts+=1
+                # Magnitude of vertical component of solver impulse per step.
+                vertical_load_n+=absf(state.get_contact_impulse(i).y)/maxf(state.step,0.000001)
+        # Small time hysteresis: two loaded ticks to engage, three misses to release.
+        if floor_contacts>0 and vertical_load_n>=force_threshold_n:
+            good_ticks+=1
+            bad_ticks=0
+            if good_ticks>=2: support_filtered=true
+        else:
+            good_ticks=0
+            bad_ticks+=1
+            if bad_ticks>=3: support_filtered=false
+        ready_sample=true
+
 var world: Node3D
+var floor_rid: RID
+var contact_mode := "height"
+var load_threshold_n := 25.0
+var contact_frames: Array=[]
 var layout: Array
 var cases: Array = []
 var frames: Array = []
@@ -37,6 +72,14 @@ func _start():
         gait_speed = clampf(float(OS.get_cmdline_user_args()[5]),0.0,1.8)
     if OS.get_cmdline_user_args().size() > 6:
         step_trigger = clampf(float(OS.get_cmdline_user_args()[6]),0.04,0.2)
+    if OS.get_cmdline_user_args().size() > 7:
+        contact_mode=OS.get_cmdline_user_args()[7]
+    if contact_mode not in ["height","contact","loaded","filtered","settled"]:
+        push_error("Unknown contact mode")
+        quit(2)
+        return
+    if OS.get_cmdline_user_args().size() > 8:
+        load_threshold_n=clampf(float(OS.get_cmdline_user_args()[8]),0.0,200.0)
     layout = JSON.parse_string(FileAccess.get_file_as_string("res://layout.json"))
     world = Node3D.new()
     root.add_child(world)
@@ -48,6 +91,7 @@ func _start():
     floor_body.position.y = -0.1
     floor_body.add_child(ground_shape)
     world.add_child(floor_body)
+    floor_rid=floor_body.get_rid()
     for mode in range(3):
         build_case(mode)
     physics_frame.connect(step)
@@ -58,7 +102,16 @@ func build_case(mode: int):
     var rests: Dictionary = {}
     var anchors: Array = []
     for row in layout:
-        var body := RigidBody3D.new()
+        var body: RigidBody3D
+        if row.id in ["LFoot","RFoot"]:
+            var foot:=ContactFoot.new()
+            foot.floor_rid=floor_rid
+            foot.force_threshold_n=load_threshold_n
+            foot.max_contacts_reported=16
+            foot.contact_monitor=true
+            body=foot
+        else:
+            body=RigidBody3D.new()
         body.name = "C%d_%s" % [mode,row.id]
         body.mass = row.mass
         body.linear_damp = 0.35
@@ -105,7 +158,7 @@ func build_case(mode: int):
         j.node_b=j.get_path_to(child)
         anchors.append([parent,child,parent.to_local(anchor),child.to_local(anchor)])
     cases.append({"mode":mode,"origin":origin,"bodies":bodies,"rests":rests,"anchors":anchors,
-        "max_gap":0.0,"min_chest_up":1.0,"final_chest_up":1.0,"finite":true,"min_pelvis":100.0,"final_pelvis":0.0,"displacement":0.0,"max_displacement":0.0,"swing":"","swing_start":Vector3.ZERO,"swing_target":Vector3.ZERO,"swing_tick":0,"cooldown":0,"step_starts":0,"step_landings":0,"step_aborts":0,"max_capture_error":0.0,"shift_until":0,"lost_contact":0,"step_events":[],"last_landed":""})
+        "max_gap":0.0,"min_chest_up":1.0,"final_chest_up":1.0,"finite":true,"min_pelvis":100.0,"final_pelvis":0.0,"displacement":0.0,"max_displacement":0.0,"swing":"","swing_start":Vector3.ZERO,"swing_target":Vector3.ZERO,"swing_tick":0,"cooldown":0,"step_starts":0,"step_landings":0,"step_aborts":0,"max_capture_error":0.0,"shift_until":0,"lost_contact":0,"step_events":[],"last_landed":"","contact_stats":{"samples":0,"height_only":0,"contact_only":0,"both":0,"neither":0,"loaded_samples":0,"contact_saturated":0,"total_load_n":0.0,"peak_load_n":0.0,"no_support_ticks":0,"upright_ticks":0}})
 
 func error_rotation(wanted: Quaternion, actual: Quaternion) -> Vector3:
     var q: Quaternion=(wanted*actual.inverse()).normalized()
@@ -114,9 +167,54 @@ func error_rotation(wanted: Quaternion, actual: Quaternion) -> Vector3:
     if angle<0.00001: return Vector3.ZERO
     return q.get_axis()*angle
 
-func grounded(body: RigidBody3D) -> bool:
+func height_grounded(body: RigidBody3D) -> bool:
     # Foot capsule bottom estimate, not the Unreal raycast implementation.
     return body.position.y - (0.07+0.08*abs(body.basis.y.y)) < 0.035 and body.linear_velocity.y < 0.8
+
+func grounded(body: RigidBody3D) -> bool:
+    if contact_mode=="height" or (contact_mode=="settled" and tick<=24):
+        return height_grounded(body)
+    var foot:=body as ContactFoot
+    if foot==null or not foot.ready_sample:
+        return false
+    if contact_mode in ["filtered","settled"]:
+        return foot.support_filtered
+    if contact_mode=="loaded":
+        return foot.floor_contacts>0 and foot.vertical_load_n>=load_threshold_n
+    return foot.floor_contacts>0
+
+func landing_grounded(body: RigidBody3D) -> bool:
+    # Grace-period support is for stability control only, never a confirmed landing.
+    if contact_mode=="height": return height_grounded(body)
+    var foot:=body as ContactFoot
+    return foot!=null and foot.ready_sample and foot.floor_contacts>0
+
+func sample_contacts(c: Dictionary) -> Array:
+    var stats: Dictionary=c.contact_stats
+    var data: Array=[]
+    var upright: bool=c.bodies.Pelvis.position.y>=0.55
+    var any_ground:=false
+    for side in ["LFoot","RFoot"]:
+        var foot: ContactFoot=c.bodies[side]
+        var height:=height_grounded(foot)
+        var measured:=foot.floor_contacts>0
+        var loaded:=measured and foot.vertical_load_n>=load_threshold_n
+        data.append([height,measured,loaded,foot.vertical_load_n,foot.ready_sample,grounded(foot)])
+        if grounded(foot): any_ground=true
+        if not foot.ready_sample: continue
+        stats.samples+=1
+        if height and measured: stats.both+=1
+        elif height: stats.height_only+=1
+        elif measured: stats.contact_only+=1
+        else: stats.neither+=1
+        if loaded: stats.loaded_samples+=1
+        if foot.saturated: stats.contact_saturated+=1
+        stats.total_load_n+=foot.vertical_load_n
+        stats.peak_load_n=maxf(stats.peak_load_n,foot.vertical_load_n)
+    if upright:
+        stats.upright_ticks+=1
+        if not any_ground: stats.no_support_ticks+=1
+    return data
 
 # Diagnostics: horizontal capture point for a constant-height inverted pendulum.
 # Not a full balance proof; feet are force-driven, never teleported.
@@ -173,7 +271,7 @@ func plan_step(c: Dictionary, moving: bool, g_l: bool, g_r: bool):
             return
         c.lost_contact=0
         if t>=1.0:
-            if grounded(swing) and flat(swing.position).distance_to(flat(c.swing_target))<0.13:
+            if landing_grounded(swing) and flat(swing.position).distance_to(flat(c.swing_target))<0.13:
                 c.step_landings+=1
                 c.last_landed=c.swing
                 c.step_events.append([tick,c.swing,"landed"])
@@ -302,7 +400,9 @@ func motors(c: Dictionary):
 
 func step():
     tick+=1
+    var current_contacts: Array=[]
     for c in cases:
+        current_contacts.append(sample_contacts(c))
         if c.mode==0 and tick==36: c.bodies.Chest.apply_central_impulse(Vector3(65,18,0))
         if disturbance>0.0 and c.mode==1 and tick==240: c.bodies.Chest.apply_central_impulse(Vector3(disturbance,0,0))
         if c.mode!=0: motors(c)
@@ -330,12 +430,13 @@ func step():
                 sample_bodies.append([[pos.x,pos.z,pos.y],[axis.x,axis.z,axis.y]])
             sample.append(sample_bodies)
         frames.append(sample)
+        contact_frames.append(current_contacts)
     if tick>=steps:
         var summary: Array=[]
         for c in cases:
-            summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement,"max_displacement_m":c.max_displacement,"step_starts":c.step_starts,"step_landings":c.step_landings,"step_aborts":c.step_aborts,"max_capture_error_m":c.max_capture_error,"step_events":c.step_events})
+            summary.append({"mode":c.mode,"max_joint_gap_m":c.max_gap,"finite":c.finite,"max_chest_tilt_deg":rad_to_deg(acos(clampf(c.min_chest_up,-1.0,1.0))),"final_chest_tilt_deg":rad_to_deg(acos(clampf(c.final_chest_up,-1.0,1.0))),"min_pelvis_m":c.min_pelvis,"final_pelvis_m":c.final_pelvis,"displacement_m":c.displacement,"max_displacement_m":c.max_displacement,"step_starts":c.step_starts,"step_landings":c.step_landings,"step_aborts":c.step_aborts,"max_capture_error_m":c.max_capture_error,"step_events":c.step_events,"contact_stats":c.contact_stats})
         var out:=FileAccess.open("res://probe_result.json",FileAccess.WRITE)
-        out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"seconds":steps/120.0,"motor_multiplier":motor_multiplier,"controller_profile":controller_profile,"anchor_gain":anchor_gain,"disturbance_ns":disturbance,"gait_speed_m_s":gait_speed,"step_trigger_m":step_trigger,"summary":summary,"frames":frames}))
+        out.store_string(JSON.stringify({"engine":Engine.get_version_info().string,"fps":120,"seconds":steps/120.0,"motor_multiplier":motor_multiplier,"controller_profile":controller_profile,"anchor_gain":anchor_gain,"disturbance_ns":disturbance,"gait_speed_m_s":gait_speed,"step_trigger_m":step_trigger,"contact_mode":contact_mode,"load_threshold_n":load_threshold_n,"summary":summary,"frames":frames,"contact_frames":contact_frames}))
         out.close()
         print(JSON.stringify(summary))
         quit()
