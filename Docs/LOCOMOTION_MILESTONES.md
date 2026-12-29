@@ -31,3 +31,6 @@ Optionale Standbeinregelung und Landedämpfung hinzugefügt; siehe PHYSICS_PROBE
 
 ### Update 15 – Zwischenstand
 Erste bestätigte Ausgleichslandung nach Stoß und erste bestätigte Landung im sehr langsamen Gehversuch (0,15 m/s Sollwert, 55 % Lastanteil) in Godot; nachfolgende Schritte scheitern, 30-s-Gehfall stürzt. Keine Unreal-Gates erreicht. Transfer-Filter als getestete C++-Vorbereitung und optionaler UE-Debug-Fangpunkt vorhanden; Chaos-Kontaktadapter und eigentliche Motorsteuerung weiterhin offen. Details: PHYSICS_PROBE.md.
+
+### Update 16 – Zwischenstand
+Kurzschrittprofil erreicht drei abwechselnde Landeposen in 8 s und sechs in 30 s; keine davon erfüllt die zusätzliche Abhebe-/Verschiebungsdiagnose. Auch die Landeposen aus Update 15 waren keine nachgewiesenen vollständigen Schritte. Direkter Abhebeversuch verschlechtert Stabilität. Fokus auf echte Entlastung und Fußhebung, danach Schrittfolge; sämtliche Unreal-Gates bleiben offen. Siehe PHYSICS_PROBE.md.
