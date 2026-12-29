@@ -41,6 +41,8 @@ public:
     // Experimental sagittal IK target generator; disabled until Chaos tests pass.
     UPROPERTY(EditAnywhere, Category="Physics|Locomotion") bool bUseLegIK = false;
     UPROPERTY(EditAnywhere, Category="Physics|Locomotion") bool bUseSpatialLegIK = false;
+    // Raycast-supported experimental feedback; not a measured-load controller.
+    UPROPERTY(EditAnywhere, Category="Physics|Locomotion") bool bUseStanceFeedback = false;
     UPROPERTY(EditAnywhere, Category="Physics|Locomotion") bool bUseAnimationReference = false;
     UPROPERTY(EditAnywhere, Category="Physics|Tuning") bool bDrawDebug = true;
     UPROPERTY(EditAnywhere, Category="Physics|Rig") TObjectPtr<USkeletalMesh> HumanoidMesh;
