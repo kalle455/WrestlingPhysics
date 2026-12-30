@@ -2,6 +2,7 @@
 #pragma once
 #include "CoreMinimal.h"
 #include "GameFramework/Pawn.h"
+#include "WPStride.h"
 #include "WPPhysicsFighter.generated.h"
 
 class UCapsuleComponent;
@@ -20,6 +21,8 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void SetupPlayerInputComponent(UInputComponent* Input) override;
+    virtual void NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp,
+        bool bSelfMoved, FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
     void SetMoveIntent(const FVector2D& Intent);
     void ToggleLimp();
     void ApplyTestImpulse(const FVector& Impulse);
@@ -92,6 +95,16 @@ private:
     void BuildBody();
     void BuildJoints();
     void SetupHumanoidRig();
+    // Explicit -WPStride sandbox mode only. No fallback from missing impacts to raycast load.
+    WPStride::State StrideState;
+    bool bStrideMode = false;
+    bool bStrideFloorValid = false;
+    double StrideFloorZ = 0.0;
+    double PendingFootImpulse[2] = {};
+    double PreviousStrideDt = 0.0;
+    void ClearStride();
+    void UpdateStride(float Dt);
+    void ApplyJointMotors(const FQuat* Target, float Scale, bool bStride);
     void UpdateMuscles(float DeltaSeconds);
     bool ProbeFoot(int32 Index, FVector& Contact) const;
     bool IsHinge(int32 Index) const;

@@ -7,6 +7,8 @@
 #include "GameFramework/PlayerController.h"
 #include "Engine/World.h"
 #include "DrawDebugHelpers.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 
 AWPSandboxGameMode::AWPSandboxGameMode()
 {
@@ -30,8 +32,11 @@ void AWPSandboxGameMode::StartPlay()
     }
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride=ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    auto* Player=World->SpawnActor<AWPPhysicsFighter>(FVector(-90,0,2), FRotator::ZeroRotator, Params);
-    World->SpawnActor<AWPPhysicsFighter>(FVector(90,0,2), FRotator(0,180,0), Params);
+    // Give the optional straight-line walking test a clear runway on the existing floor.
+    const bool bStrideTest=FParse::Param(FCommandLine::Get(),TEXT("WPStride"));
+    auto* Player=World->SpawnActor<AWPPhysicsFighter>(FVector(bStrideTest?-800:-90,0,2), FRotator::ZeroRotator, Params);
+    if (!bStrideTest)
+        World->SpawnActor<AWPPhysicsFighter>(FVector(90,0,2), FRotator(0,180,0), Params);
     if (auto* PC=World->GetFirstPlayerController())
         if (Player) PC->Possess(Player);
     DrawDebugBox(World,FVector(0,0,1),FVector(850,850,1),FColor::White,true);

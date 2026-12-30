@@ -37,3 +37,6 @@ Kurzschrittprofil erreicht drei abwechselnde Landeposen in 8 s und sechs in 30 s
 
 ### Update 17 – Zwischenstand
 Isolierte Gelenkkalibrierung mit fixiertem Becken: 75,8° Istkniebeugung bei 80° Ziel, 14,6 cm maximale Bodenfreiheit (vorher 8,0 cm). Freie Ganzkörperprofile bleiben instabil; keine bestätigten echten Gehschritte. Optionale Knie-Debugmessung für Chaos vorbereitet. Nutzerpriorität: Big Boot aus vollem Lauf; gemeinsamer Zustandsautomat für drei Laufangriffe vorbereitet, siehe RUNNING_MOVES.md. Erst Gate C/D und stabile Kontaktmessung, danach spielbare Move-Aktivierung.
+
+### Update 18 – Gehen mit Lastwechsel
+Der neue C++-Regler führt im unabhängigen Godot-Test 47 wechselnde Schritte über 15,20 m ohne Abbruch aus. In der separaten Standprobe beträgt die maximale horizontale Abweichung 7,1 cm in 30 s. Das sind Ergebnisse mit externer Balancehilfe. Die Unreal-Gates bleiben offen. Über `Test-Stride.cmd` lässt sich der experimentelle Geradeaustest getrennt von der bisherigen Sandbox starten. [Messwerte, Einschränkungen und lokale Prüfung](STRIDE_TEST.md). Vor dem Running Big Boot müssen insbesondere Standfußschlupf, Chaos-Kontakte, Bremsweg und der Übergang zum Rennen geprüft werden.
